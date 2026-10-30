@@ -43,12 +43,16 @@ def main(argv, *, today, stdin, stdout, project_dir, now=None):
                           help="show items with this status (Open/Mitigating/Closed); default excludes Closed")
     list_cmd.add_argument("--severity", dest="severity_filter", metavar="SEVERITY",
                           help="show only items with this severity (High/Medium/Low)")
+    show_cmd = commands.add_parser("show", help="show all fields and history of one item")
+    show_cmd.add_argument("id", help="item ID (e.g. R-001, case-insensitive)")
     args = parser.parse_args(argv)
 
     try:
         store = LogStore.load(project_dir)
         if args.command == "review":
             return review(project_dir, store, stdin=stdin, stdout=stdout, now=now)
+        if args.command == "show":
+            return _show(store, args.id, stdout)
         return _list(store, stdout,
                      owner=getattr(args, "owner_filter", None),
                      type_filter=getattr(args, "type_filter", None),
@@ -92,6 +96,55 @@ def _list(store, stdout, *, owner=None, type_filter=None, status_filter=None, se
     for row in [header, *rows]:
         print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip(),
               file=stdout)
+    return 0
+
+
+def _show(store, item_id, stdout):
+    """REQ-009: print all fields and history of one item."""
+    # Case-insensitive lookup
+    target = item_id.upper()
+    item = next((i for i in store.all() if i.get("id", "").upper() == target), None)
+    if item is None:
+        print(f"No item {mask(item_id)} found in the log.", file=stdout)
+        return 1
+
+    # Core fields
+    for label, key in (
+        ("ID", "id"), ("Type", "type"), ("Title", "title"),
+        ("Description", "description"), ("Owner", "owner"),
+        ("Severity", "severity"), ("Status", "status"),
+        ("Due date", "due_date"), ("Closed date", "closed_date"),
+        ("Close reason", "close_reason"),
+    ):
+        value = item.get(key)
+        if value:
+            print(f"  {label}: {mask(value)}", file=stdout)
+
+    # Source(s)
+    sources = item.get("sources") or []
+    for src in sources:
+        print(f"  Source date: {src.get('date', '-')}", file=stdout)
+        print(f"  Source excerpt:", file=stdout)
+        from raid.rules import mask_long_text
+        print(f"    {mask_long_text(src.get('excerpt', ''))}", file=stdout)
+
+    # History
+    history = item.get("history") or []
+    if not history:
+        print("  History: (none)", file=stdout)
+    else:
+        print("  History:", file=stdout)
+        for entry in history:
+            ts = entry.get("timestamp", "?")
+            user = entry.get("user", "?")
+            kind = entry.get("kind", "?")
+            if kind == "updated":
+                field = entry.get("field", "?")
+                old = entry.get("old", "-")
+                new = entry.get("new", "-")
+                print(f"    {ts}  {mask(user)}  {kind}: {field} {mask(str(old))} → {mask(str(new))}", file=stdout)
+            else:
+                print(f"    {ts}  {mask(user)}  {kind}", file=stdout)
     return 0
 
 
