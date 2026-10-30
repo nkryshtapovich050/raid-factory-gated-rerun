@@ -147,6 +147,10 @@ def test_empty_owner_and_due_date_are_still_a_valid_log(tmp_path):
     assert "R-001" in output
 
 
+@pytest.mark.skipif(
+    __import__("sys").platform == "win32",
+    reason="file mode 0600 is POSIX only (SPEC-EPIC-5-04)",
+)
 def test_data_files_are_created_private(tmp_path):
     """F-04, NFR-006: the log, the name file and the trimmed pending.json are readable by their owner only."""
     folder = new_project(tmp_path, user=None)
@@ -161,6 +165,10 @@ def test_data_files_are_created_private(tmp_path):
     ]
 
 
+@pytest.mark.skipif(
+    __import__("sys").platform == "win32",
+    reason="file mode 0600 is POSIX only (SPEC-EPIC-5-04)",
+)
 def test_wider_file_and_leftover_temp_become_private_on_next_save(tmp_path):
     """F-04, NFR-006: a log made readable by others, or a leftover temporary file that is, ends up private after a save."""
     folder = new_project(tmp_path)

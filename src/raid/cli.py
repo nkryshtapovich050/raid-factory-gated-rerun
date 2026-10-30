@@ -34,21 +34,59 @@ def main(argv, *, today, stdin, stdout, project_dir, now=None):
     parser = argparse.ArgumentParser(prog="raid", description="RAID Log Manager")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("review", help="decide each proposal in pending.json")
-    commands.add_parser("list", help="list the items in this folder's log")
+    list_cmd = commands.add_parser("list", help="list the items in this folder's log")
+    list_cmd.add_argument("--type",     dest="type_filter",     metavar="TYPE",
+                          help="show only items of this type (Risk/Assumption/Issue/Dependency)")
+    list_cmd.add_argument("--owner",    dest="owner_filter",    metavar="OWNER",
+                          help="show only items owned by OWNER (exact, case-insensitive)")
+    list_cmd.add_argument("--status",   dest="status_filter",   metavar="STATUS",
+                          help="show items with this status (Open/Mitigating/Closed); default excludes Closed")
+    list_cmd.add_argument("--severity", dest="severity_filter", metavar="SEVERITY",
+                          help="show only items with this severity (High/Medium/Low)")
     args = parser.parse_args(argv)
 
     try:
         store = LogStore.load(project_dir)
         if args.command == "review":
             return review(project_dir, store, stdin=stdin, stdout=stdout, now=now)
-        return _list(store, stdout)
+        return _list(store, stdout,
+                     owner=getattr(args, "owner_filter", None),
+                     type_filter=getattr(args, "type_filter", None),
+                     status_filter=getattr(args, "status_filter", None),
+                     severity_filter=getattr(args, "severity_filter", None))
     except (LogError, NameRequired) as error:
         print(error, file=stdout)
         return 1
 
 
-def _list(store, stdout):
-    rows = [[mask(item[key] or "-") for _, key in LIST_COLUMNS] for item in store.all()]
+def _list(store, stdout, *, owner=None, type_filter=None, status_filter=None, severity_filter=None):
+    # REQ-008: --owner "" is invalid; use `raid flag` for unowned items
+    if owner is not None and not owner.strip():
+        print("--owner cannot be empty. Use `raid flag` to find unowned items.", file=stdout)
+        return 1
+
+    items = store.all()
+
+    # Default: exclude Closed; --status Closed shows them; explicit status filters as-is
+    if status_filter is None:
+        items = [i for i in items if i.get("status") != "Closed"]
+    else:
+        items = [i for i in items if i.get("status") == status_filter]
+
+    if type_filter:
+        items = [i for i in items if i.get("type") == type_filter]
+
+    if owner is not None:
+        items = [i for i in items if (i.get("owner") or "").lower() == owner.lower()]
+
+    if severity_filter:
+        items = [i for i in items if i.get("severity") == severity_filter]
+
+    if not items:
+        print("No items found.", file=stdout)
+        return 0
+
+    rows = [[mask(item[key] or "-") for _, key in LIST_COLUMNS] for item in items]
     header = [label for label, _ in LIST_COLUMNS]
     widths = [max(len(row[i]) for row in [header, *rows]) for i in range(len(header))]
     for row in [header, *rows]:
