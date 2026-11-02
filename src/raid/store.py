@@ -13,7 +13,7 @@ SCHEMA_VERSION = 1
 PREFIXES = {"Risk": "R", "Assumption": "A", "Issue": "I", "Dependency": "D"}
 TYPES = {prefix: item_type for item_type, prefix in PREFIXES.items()}
 ID_PATTERN = re.compile(r"([RAID])-(\d+)")
-UPDATABLE = ("title", "description", "owner", "severity", "due_date")
+UPDATABLE = ("title", "description", "owner", "severity", "due_date", "status")
 # Every item holds these as text; only an owner and a due date may be empty.
 TEXT_FIELDS = ("type", "title", "description", "owner", "severity", "due_date", "status")
 MAY_BE_EMPTY = ("owner", "due_date")
@@ -141,6 +141,27 @@ class LogStore:
         self._save(data)
         return item
 
+    def close_item(self, item_id, reason, *, user, now):
+        """Close an item with a mandatory reason (REQ-011).
+
+        Sets status=Closed, closed_date, close_reason, and appends a history entry.
+        Raises LogError if the item is not found, already Closed, or reason is blank.
+        """
+        if not reason or not reason.strip():
+            raise LogError("A reason is required to close an item.")
+        data = copy.deepcopy(self._data)
+        item = next((i for i in data["items"] if i["id"] == item_id), None)
+        if item is None:
+            raise LogError(f"There is no item {mask(item_id)} in {LOG_NAME}.")
+        if item.get("status") == "Closed":
+            raise LogError(f"{mask(item_id)} is already Closed.")
+        item["status"] = "Closed"
+        item["closed_date"] = now.date().isoformat()
+        item["close_reason"] = reason
+        item["history"].append(_entry("closed", user, now, reason=reason))
+        self._save(data)
+        return item
+
     def update_item(self, item_id, changes, *, user, now):
         """Change fields of one item, adding one history entry per changed field (REQ-020).
 
@@ -151,6 +172,8 @@ class LogStore:
         item = next((item for item in data["items"] if item["id"] == item_id), None)
         if item is None:
             raise LogError(f"There is no item {item_id} in {LOG_NAME}.")
+        if item.get("status") == "Closed":
+            raise LogError(f"{mask(item_id)} is Closed and cannot be updated.")
         for field, value in changes.items():
             if field not in UPDATABLE:
                 raise LogError(f"{field} cannot be changed. Nothing was changed.")

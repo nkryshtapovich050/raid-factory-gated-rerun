@@ -45,6 +45,18 @@ def main(argv, *, today, stdin, stdout, project_dir, now=None):
                           help="show only items with this severity (High/Medium/Low)")
     show_cmd = commands.add_parser("show", help="show all fields and history of one item")
     show_cmd.add_argument("id", help="item ID (e.g. R-001, case-insensitive)")
+    upd_cmd = commands.add_parser("update", help="edit one or more fields of an item")
+    upd_cmd.add_argument("id", help="item ID")
+    upd_cmd.add_argument("--title",          help="new title")
+    upd_cmd.add_argument("--description",    help="new description")
+    upd_cmd.add_argument("--owner",          help="new owner (empty string clears it)")
+    upd_cmd.add_argument("--severity",       help="High, Medium or Low")
+    upd_cmd.add_argument("--due-date",       dest="due_date",       help="YYYY-MM-DD or empty to clear")
+    upd_cmd.add_argument("--status",         help="Open or Mitigating (use `raid close` for Closed)")
+    upd_cmd.add_argument("--source-excerpt", dest="source_excerpt", help=argparse.SUPPRESS)
+    close_cmd = commands.add_parser("close", help="close an item with a mandatory reason")
+    close_cmd.add_argument("id", help="item ID")
+    close_cmd.add_argument("--reason", help="reason for closing (required)")
     args = parser.parse_args(argv)
 
     try:
@@ -53,6 +65,10 @@ def main(argv, *, today, stdin, stdout, project_dir, now=None):
             return review(project_dir, store, stdin=stdin, stdout=stdout, now=now)
         if args.command == "show":
             return _show(store, args.id, stdout)
+        if args.command == "close":
+            return _close(store, args, stdout, now=now)
+        if args.command == "update":
+            return _update(store, args, stdout, now=now)
         return _list(store, stdout,
                      owner=getattr(args, "owner_filter", None),
                      type_filter=getattr(args, "type_filter", None),
@@ -96,6 +112,59 @@ def _list(store, stdout, *, owner=None, type_filter=None, status_filter=None, se
     for row in [header, *rows]:
         print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip(),
               file=stdout)
+    return 0
+
+
+def _close(store, args, stdout, *, now):
+    """REQ-011: close an item with a mandatory reason."""
+    if not getattr(args, "reason", None):
+        print(f"A reason is required: `raid close {args.id} --reason \"...\"`", file=stdout)
+        return 1
+
+    from raid.identity import current_user, NameRequired as NR
+    try:
+        user = current_user(store._path.parent, stdin=None, stdout=stdout)
+    except NR:
+        return 1
+
+    try:
+        store.close_item(args.id.upper(), args.reason, user=user, now=now)
+    except Exception as error:
+        print(error, file=stdout)
+        return 1
+    return 0
+
+
+def _update(store, args, stdout, *, now):
+    """REQ-010, REQ-019: edit fields and append history entries."""
+    if getattr(args, "source_excerpt", None) is not None:
+        print("source_excerpt is immutable and cannot be changed.", file=stdout)
+        return 1
+    if getattr(args, "status", None) == "Closed":
+        print("Use `raid close <id> --reason \"...\"` to close an item.", file=stdout)
+        return 1
+
+    changes = {}
+    for field in ("title", "description", "owner", "severity", "due_date", "status"):
+        value = getattr(args, field if field != "due_date" else "due_date", None)
+        if value is not None:
+            changes[field] = value or None if field in ("owner", "due_date") else value
+
+    if not changes:
+        print("No fields to update.", file=stdout)
+        return 0
+
+    from raid.identity import current_user, NameRequired as NR
+    try:
+        user = current_user(store._path.parent, stdin=None, stdout=stdout)
+    except NR:
+        return 1
+
+    try:
+        store.update_item(args.id.upper(), changes, user=user, now=now)
+    except Exception as error:
+        print(error, file=stdout)
+        return 1
     return 0
 
 
