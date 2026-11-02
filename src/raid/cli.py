@@ -61,6 +61,7 @@ def main(argv, *, today, stdin, stdout, project_dir, now=None):
     close_cmd = commands.add_parser("close", help="close an item with a mandatory reason")
     close_cmd.add_argument("id", help="item ID")
     close_cmd.add_argument("--reason", help="reason for closing (required)")
+    commands.add_parser("flag", help="flag stale, overdue, and unowned items")
     add_cmd = commands.add_parser("add", help="add an item manually without pending.json")
     add_cmd.add_argument("--type",        dest="item_type", help="Risk/Assumption/Issue/Dependency")
     add_cmd.add_argument("--title",       help="item title")
@@ -78,6 +79,8 @@ def main(argv, *, today, stdin, stdout, project_dir, now=None):
             return _show(store, args.id, stdout)
         if args.command == "close":
             return _close(store, args, stdout, now=now)
+        if args.command == "flag":
+            return _flag(store, stdout, today=today)
         if args.command == "add":
             return _add(store, args, stdout, stdin, today=today, now=now)
         if args.command == "update":
@@ -125,6 +128,33 @@ def _list(store, stdout, *, owner=None, type_filter=None, status_filter=None, se
     for row in [header, *rows]:
         print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip(),
               file=stdout)
+    return 0
+
+
+_FLAG_SECTIONS = [
+    ("Unowned", "unowned"),
+    ("Overdue", "overdue"),
+    ("Stale (no update in 14+ days)", "stale"),
+]
+
+
+def _flag(store, stdout, *, today):
+    """REQ-012: flag stale, overdue, and unowned items; grouped output."""
+    from raid.flagger import flags
+    items = store.all()
+    item_flags = flags(items, today)
+    if not item_flags:
+        print("No items require attention.", file=stdout)
+        return 0
+    items_by_id = {item["id"]: item for item in items}
+    for section_label, flag_name in _FLAG_SECTIONS:
+        flagged = [(id_, items_by_id[id_]) for id_, f in item_flags.items()
+                   if flag_name in f]
+        if not flagged:
+            continue
+        print(f"{section_label}:", file=stdout)
+        for id_, item in flagged:
+            print(f"  {id_}  {mask(item['title'])}", file=stdout)
     return 0
 
 
