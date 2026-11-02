@@ -62,6 +62,7 @@ def main(argv, *, today, stdin, stdout, project_dir, now=None):
     close_cmd.add_argument("id", help="item ID")
     close_cmd.add_argument("--reason", help="reason for closing (required)")
     commands.add_parser("flag", help="flag stale, overdue, and unowned items")
+    commands.add_parser("summary", help="generate a markdown summary of the RAID log")
     add_cmd = commands.add_parser("add", help="add an item manually without pending.json")
     add_cmd.add_argument("--type",        dest="item_type", help="Risk/Assumption/Issue/Dependency")
     add_cmd.add_argument("--title",       help="item title")
@@ -81,6 +82,8 @@ def main(argv, *, today, stdin, stdout, project_dir, now=None):
             return _close(store, args, stdout, now=now)
         if args.command == "flag":
             return _flag(store, stdout, today=today)
+        if args.command == "summary":
+            return _summary(store, stdout, today=today, project_dir=project_dir)
         if args.command == "add":
             return _add(store, args, stdout, stdin, today=today, now=now)
         if args.command == "update":
@@ -128,6 +131,18 @@ def _list(store, stdout, *, owner=None, type_filter=None, status_filter=None, se
     for row in [header, *rows]:
         print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip(),
               file=stdout)
+    return 0
+
+
+def _summary(store, stdout, *, today, project_dir):
+    """REQ-013: write raid-summary-YYYY-MM-DD.md and print the filename."""
+    from raid.summary import render
+    content = render(store.all(), today)
+    filename = f"raid-summary-{today.isoformat()}.md"
+    out_path = Path(project_dir) / filename
+    out_path.write_text(content, encoding="utf-8")
+    print(filename, file=stdout)
+    print(content, end="", file=stdout)
     return 0
 
 
