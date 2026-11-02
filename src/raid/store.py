@@ -13,7 +13,8 @@ SCHEMA_VERSION = 1
 PREFIXES = {"Risk": "R", "Assumption": "A", "Issue": "I", "Dependency": "D"}
 TYPES = {prefix: item_type for item_type, prefix in PREFIXES.items()}
 ID_PATTERN = re.compile(r"([RAID])-(\d+)")
-UPDATABLE = ("title", "description", "owner", "severity", "due_date", "status")
+UPDATABLE = ("title", "description", "owner", "severity", "due_date", "status",
+             "validation_method", "blocking_party")
 # Every item holds these as text; only an owner and a due date may be empty.
 TEXT_FIELDS = ("type", "title", "description", "owner", "severity", "due_date", "status")
 MAY_BE_EMPTY = ("owner", "due_date")
@@ -175,6 +176,10 @@ class LogStore:
         if item.get("status") == "Closed":
             raise LogError(f"{mask(item_id)} is Closed and cannot be updated.")
         for field, value in changes.items():
+            if field == "validation_method" and item.get("type") != "Assumption":
+                raise LogError("validation_method is only valid for Assumption items.")
+            if field == "blocking_party" and item.get("type") != "Dependency":
+                raise LogError("blocking_party is only valid for Dependency items.")
             if field not in UPDATABLE:
                 raise LogError(f"{field} cannot be changed. Nothing was changed.")
             try:
@@ -183,9 +188,10 @@ class LogStore:
                 raise LogError(f"{error}. Nothing was changed.") from error
         changed = False
         for field, value in changes.items():
-            if item[field] != value:
+            old = item.get(field)
+            if old != value:
                 item["history"].append(
-                    _entry("updated", user, now, field=field, old=item[field], new=value)
+                    _entry("updated", user, now, field=field, old=old, new=value)
                 )
                 item[field] = value
                 changed = True

@@ -66,6 +66,13 @@ def check(field, value):
     elif field in ("due_date", "source_date"):
         if value is not None and not is_real_date(value):
             raise RuleError(f"{field} must be a real date written as YYYY-MM-DD")
+    elif field == "status":
+        # Closed is only reachable via `raid close`; update may set Open or Mitigating
+        if value not in ("Open", "Mitigating"):
+            raise RuleError("status via update must be Open or Mitigating; use `raid close` for Closed")
+    elif field in ("validation_method", "blocking_party"):
+        if value is not None:
+            _text(field, value, FORBIDDEN_IN_ONE_LINE)
     else:
         raise RuleError(f"{field} cannot be changed")
     return value

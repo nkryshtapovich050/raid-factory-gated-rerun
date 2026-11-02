@@ -52,8 +52,12 @@ def main(argv, *, today, stdin, stdout, project_dir, now=None):
     upd_cmd.add_argument("--owner",          help="new owner (empty string clears it)")
     upd_cmd.add_argument("--severity",       help="High, Medium or Low")
     upd_cmd.add_argument("--due-date",       dest="due_date",       help="YYYY-MM-DD or empty to clear")
-    upd_cmd.add_argument("--status",         help="Open or Mitigating (use `raid close` for Closed)")
-    upd_cmd.add_argument("--source-excerpt", dest="source_excerpt", help=argparse.SUPPRESS)
+    upd_cmd.add_argument("--status",            help="Open or Mitigating (use `raid close` for Closed)")
+    upd_cmd.add_argument("--validation-method", dest="validation_method",
+                         help="Assumption only: how the assumption will be validated")
+    upd_cmd.add_argument("--blocking-party",    dest="blocking_party",
+                         help="Dependency only: who or what we are waiting on")
+    upd_cmd.add_argument("--source-excerpt",    dest="source_excerpt", help=argparse.SUPPRESS)
     close_cmd = commands.add_parser("close", help="close an item with a mandatory reason")
     close_cmd.add_argument("id", help="item ID")
     close_cmd.add_argument("--reason", help="reason for closing (required)")
@@ -145,7 +149,8 @@ def _update(store, args, stdout, *, now):
         return 1
 
     changes = {}
-    for field in ("title", "description", "owner", "severity", "due_date", "status"):
+    for field in ("title", "description", "owner", "severity", "due_date", "status",
+                  "validation_method", "blocking_party"):
         value = getattr(args, field if field != "due_date" else "due_date", None)
         if value is not None:
             changes[field] = value or None if field in ("owner", "due_date") else value
@@ -184,6 +189,8 @@ def _show(store, item_id, stdout):
         ("Severity", "severity"), ("Status", "status"),
         ("Due date", "due_date"), ("Closed date", "closed_date"),
         ("Close reason", "close_reason"),
+        ("Validation method", "validation_method"),
+        ("Blocking party", "blocking_party"),
     ):
         value = item.get(key)
         if value:
