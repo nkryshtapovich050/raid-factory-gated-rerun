@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from raid.atomic import write_atomic
-from raid.rules import RuleError, check, check_source, mask
+from raid.rules import FORBIDDEN_IN_ONE_LINE, RuleError, check, check_source, mask
 
 LOG_NAME = "raid-log.json"
 SCHEMA_VERSION = 1
@@ -62,6 +62,11 @@ def _problem(data):
             if not isinstance(value, str) and not (value is None and field in MAY_BE_EMPTY
                                                    and field in item):
                 return f"{name} has no {field}"
+        status_val = item.get("status")
+        if (isinstance(status_val, str)
+                and not FORBIDDEN_IN_ONE_LINE.search(status_val)
+                and status_val not in ("Open", "Mitigating", "Closed")):
+            return f"{name} has an invalid status: {mask(str(status_val))}"
         if not isinstance(item.get("history"), list) or not item["history"]:
             return f"{name} has no history"
         sources = item.get("sources")
