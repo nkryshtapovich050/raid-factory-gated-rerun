@@ -61,6 +61,13 @@ def main(argv, *, today, stdin, stdout, project_dir, now=None):
     close_cmd = commands.add_parser("close", help="close an item with a mandatory reason")
     close_cmd.add_argument("id", help="item ID")
     close_cmd.add_argument("--reason", help="reason for closing (required)")
+    add_cmd = commands.add_parser("add", help="add an item manually without pending.json")
+    add_cmd.add_argument("--type",        dest="item_type", help="Risk/Assumption/Issue/Dependency")
+    add_cmd.add_argument("--title",       help="item title")
+    add_cmd.add_argument("--description", default="", help="optional description")
+    add_cmd.add_argument("--owner",       help="owner name")
+    add_cmd.add_argument("--severity",    default="Medium", help="High, Medium or Low")
+    add_cmd.add_argument("--due-date",    dest="due_date",  help="YYYY-MM-DD")
     args = parser.parse_args(argv)
 
     try:
@@ -71,6 +78,8 @@ def main(argv, *, today, stdin, stdout, project_dir, now=None):
             return _show(store, args.id, stdout)
         if args.command == "close":
             return _close(store, args, stdout, now=now)
+        if args.command == "add":
+            return _add(store, args, stdout, stdin, today=today, now=now)
         if args.command == "update":
             return _update(store, args, stdout, now=now)
         return _list(store, stdout,
@@ -116,6 +125,65 @@ def _list(store, stdout, *, owner=None, type_filter=None, status_filter=None, se
     for row in [header, *rows]:
         print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip(),
               file=stdout)
+    return 0
+
+
+def _prompt_owner(stdin, stdout):
+    """Prompt for an item owner up to 3 times; return name or None on failure."""
+    for _ in range(3):
+        stdout.write("Owner: ")
+        stdout.flush()
+        line = stdin.readline()
+        if line == "":
+            break
+        owner = line.strip()
+        if owner:
+            return owner
+    print("An owner is required. The item was not added.", file=stdout)
+    return None
+
+
+def _add(store, args, stdout, stdin, *, today, now):
+    """REQ-007: add an item manually without pending.json."""
+    from raid.rules import TYPES
+    if not args.item_type:
+        print("--type is required (Risk, Assumption, Issue, or Dependency).", file=stdout)
+        return 1
+    if not args.title:
+        print("--title is required.", file=stdout)
+        return 1
+    if args.item_type not in TYPES:
+        print("--type must be Risk, Assumption, Issue, or Dependency.", file=stdout)
+        return 1
+
+    owner = args.owner
+    if owner is None:
+        owner = _prompt_owner(stdin, stdout)
+        if owner is None:
+            return 1
+
+    from raid.identity import current_user as _cu
+    try:
+        user = _cu(store._path.parent, stdin=stdin, stdout=stdout)
+    except NameRequired:
+        return 1
+
+    try:
+        store.add_item(
+            type=args.item_type,
+            title=args.title,
+            description=args.description or "",
+            owner=owner or None,
+            severity=args.severity,
+            due_date=args.due_date,
+            source_excerpt="manually added",
+            source_date=today.isoformat(),
+            user=user,
+            now=now,
+        )
+    except LogError as error:
+        print(error, file=stdout)
+        return 1
     return 0
 
 
