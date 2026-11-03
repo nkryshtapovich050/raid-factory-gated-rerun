@@ -1,96 +1,116 @@
-# Release note — RAID Log Manager 0.1.0, partial build (Stage 6)
+# Release note — RAID Log Manager 0.1.0, full build (`learn/full-rerun`)
 
-**DEMO BUILD, NOT FOR DISTRIBUTION.**
+**Status:** DRAFT for the owner · **Date:** 2026-11-03 · **Commit:** e3eeae9 (Stage 5 approved)
+**Tested on:** Python 3.14 on Windows, 552 passed, 2 skipped. **Not run on Python 3.12 (the declared minimum) this session.**
+**Upstream:** `docs/specs/` (all 25), `docs/task-dag.md`, `docs/reviews/stage-5-review.md`, `docs/threat-review.md`
 
-**Status:** DRAFT for the owner, second pass · **Date:** 2026-10-11 · **Commit:** `94dcfb1` on `main`
-**Tested on:** Python 3.13.9 (macOS), 454 passed, none failed, none skipped. Not run on Python 3.12, the declared minimum, and not run on Windows.
-**Upstream:** `docs/specs/`, `docs/task-dag.md`, `docs/reviews/stage-5-review.md`, `docs/threat-review.md`
-
-**8 of the 25 specs are built.** This is not the full tool described in the brief. By the owner's decision of 2026-10-11 the build stopped after SPEC-EPIC-1-01, 1-02, 1-03, 1-04, 5-01, 5-02, 5-04 and 5-05. This note describes only those, plus the fixes for threat review findings F-01, F-02, F-04 and F-05. Release is the owner's decision.
-
-**Demo build, not for distribution.** It is for showing the factory, on the fictional Acme inputs only.
-
-**Release condition set by the owner, not yet met:** a dependency scan, starting with pinning the packages `jsonschema` pulls in, before anyone else gets this build.
+This build implements all 25 specs. Release is the owner's decision.
 
 ## What this build does
 
-Two commands, run from a project folder:
+### CLI commands
 
 | Command | What it does | Specs |
 |---|---|---|
-| `raid review` | Checks the whole of `pending.json` and refuses it if any proposal is invalid, listing every problem and changing nothing. Otherwise shows each proposal with its source excerpt and source date and waits for accept, edit or reject. An accepted proposal becomes an item with the next ID for its type (`R-001`, `A-001`, `I-001`, `D-001`). Edits follow the same field rules as the file check; the excerpt and the date of the notes cannot be edited. An item is never stored without the date of the notes. Each decided proposal leaves `pending.json` at once | SPEC-EPIC-1-01, 1-02, 1-03, 1-04 |
-| `raid list` | Prints every item: ID, type, title, owner, severity, due date, status | SPEC-EPIC-1-01 |
+| `raid review` | Validates the whole of `pending.json` and refuses it if any proposal is invalid. Otherwise shows each proposal with its source excerpt and any likely duplicates, and waits for accept, edit or reject. An accepted proposal becomes an item with the next ID for its type. Edits follow the same field rules as the file check; the excerpt and source date cannot be edited. | SPEC-EPIC-1-01, 1-02, 1-03, 1-04 |
+| `raid add --type <type> --title "..." [--owner "..."] [--severity ...] [--due-date ...]` | Adds an item directly without `pending.json`. Prompts for owner if not given. Sets `source_excerpt` to "manually added". | SPEC-EPIC-2-05 |
+| `raid list [--type] [--owner] [--status] [--severity]` | Lists items with filters. Closed items are excluded from the default view; `--status Closed` shows them. | SPEC-EPIC-2-01 |
+| `raid show <ID>` | Shows all fields, sources, and the full history of one item. | SPEC-EPIC-2-02 |
+| `raid update <ID> [--title] [--description] [--owner] [--severity] [--due-date] [--status]` | Edits one or more fields and appends one history entry per changed field. Source excerpt is immutable. `--status Closed` is refused; use `raid close`. | SPEC-EPIC-2-03, 1-06 |
+| `raid close <ID> --reason "..."` | Sets status to Closed, records the close reason and date. `--reason` is required. The only route to Closed. | SPEC-EPIC-2-04 |
+| `raid flag` | Prints open items flagged as: Unowned (no owner), Overdue (past due date), or Stale (no update in more than 14 days). Grouped by category. Never writes. | SPEC-EPIC-3-01, 3-02, 3-03, 3-04 |
+| `raid summary` | Writes `raid-summary-YYYY-MM-DD.md` in the project folder: five sections (Top Risks, New This Week, Overdue, Unowned Items, Needs a Decision), at most 50 lines. Prints the filename. Never modifies the log. | SPEC-EPIC-4-01, 4-02, 4-03 |
 
-Behind both:
+### Slash command (Claude Code)
 
-- The log is saved by write-then-replace, so a crash leaves the old file or the new one; a save that would drop an item is refused; a damaged log stops the command and is never overwritten (SPEC-EPIC-5-01).
-- Every item carries an append-only history: who accepted it and when, and which fields were edited before the accept (SPEC-EPIC-5-02).
-- The user's name is asked once, on the first accept, and kept in `raid-config.json` (SPEC-EPIC-5-05).
-- No network call, no API key, nothing written outside the project folder (SPEC-EPIC-5-04).
-- From the stage 6 threat review (`94dcfb1`): what the two commands print is masked, so a control or text-direction character from a file shows as `?`; a log item with a missing field gives the damaged-log message; the three data files are created readable by their owner only (mode 0600).
+`/raid-extract <path/to/notes.md>` reads one notes file and writes `pending.json` with candidate RAID items. A person reviews every proposal with `raid review`. The command never reads or writes `raid-log.json`. (SPEC-EPIC-1-05)
+
+Type-specific fields via `raid update`: `--validation-method` for Assumptions, `--blocking-party` for Dependencies. (SPEC-EPIC-1-06)
+
+### Under every command
+
+- Atomic log saves (write-temporary, sync, replace) and a save guard that refuses a save that would drop an item or alter history.
+- Append-only history on every item: who made each change and when.
+- The user's name is asked once per project, saved in `raid-config.json`.
+- All output is masked: a control or text-direction character from a file shows as `?`.
+- A malformed log stops every command and is never overwritten.
+- No network call, no API key, nothing written outside the project folder.
 
 ## Install and run
 
 Python 3.12 or later.
 
-    pip install -e .
-    pip install -e ".[test]" && pytest     # 454 tests
+```
+pip install -e .
+pip install -e ".[test]" && pytest     # 552 tests
+```
 
-Then, in a project folder holding a `pending.json`: `raid review`, then `raid list`. The README section "Using the tool" has the detail. An example file is `tests/fixtures/pending/valid_three.json`.
+Run from a project folder. The README section "Using the tool" has full detail.
 
-There is no extraction command in this build. `pending.json` has to be written by hand or copied from a fixture.
+### How to use /raid-extract
 
-## How the built NFRs were verified
+1. Open Claude Code in the project folder.
+2. Run `/raid-extract path/to/your/notes.md`
+3. Claude reads the notes and writes `pending.json` with candidate RAID items.
+4. Run `raid review` to decide each proposal.
 
-Suite run on 2026-10-11 on Python 3.13.9 at commit `94dcfb1`: 454 passed, none failed, none skipped.
+**Important:** `/raid-extract` must NOT be used on real client notes until OQ-08 is resolved — the owner must confirm the client has approved their notes being processed in an AI session.
+
+## How the NFRs were verified
+
+Suite run 2026-11-03, Python 3.14 on Windows, 552 passed, 2 skipped.
 
 | NFR | Verified by | Result |
 |---|---|---|
-| NFR-002 crash leaves the log whole | `tests/test_spec_epic_5_01.py`: a failure injected at each step of a save | Passed |
-| NFR-003 accepted items are never lost | `tests/test_spec_epic_5_01.py`: 27 command sequences, an interrupted review, the save guard | Passed, with the limit in G-03(a) below |
-| NFR-004 no network, no key | `tests/test_boundaries.py`: suite run with sockets blocked; import check of `src/`; commands run with no key set. Imports also read by hand at stage 6 | Passed |
-| NFR-006 data stays in local files | `tests/test_boundaries.py`: no write outside the project folder. `tests/test_threat_review_findings.py`: files are mode 0600 | Passed, within the limits of stage 5 notes N-06 and N-08 |
-| NFR-007 history is append-only | `tests/test_spec_epic_5_02.py` | Passed for the two ways an item can change today (accept, and the store's update routine, which no command reaches yet). G-08 is open |
-| NFR-010 Python 3.12 or later, tests need no Claude session | Suite run on Python 3.13.9 from fixture files. 3.12 by the declared minimum version only; **not run on 3.12** | Passed on 3.13. Each of the 13 requirements the built specs cover is cited in at least one test file |
+| NFR-001 < 2 s at 500 items | `test_performance.py`: `raid list`, `raid flag`, `raid summary`, `raid show` timed on a 500-item fixture | Passed on Python 3.14 Windows |
+| NFR-002 crash leaves log whole | `test_spec_epic_5_01.py`: failure injected at each step of a save | Passed |
+| NFR-003 accepted items never lost | `test_spec_epic_5_01.py`: 27 command sequences, interrupted review, the save guard | Passed, with the limit in G-03(a) |
+| NFR-004 no network, no API key | `test_boundaries.py`: suite run with sockets blocked; import check of `src/`; commands run with no key set. Imports also checked by AST scan 2026-11-03 | Passed |
+| NFR-005 notes as data, never instructions | MANUAL criterion 5: injection line not followed in `/raid-extract` run (stage-5-extract-runs.md) | Passed (behavioral; G-16 unsettled — see Known limitations) |
+| NFR-006 data stays in local files | `test_boundaries.py`: no write outside the project folder; mode 0600 on POSIX | Passed on POSIX. **File privacy is NOT guaranteed on Windows** (N-06, owner decision 2026-11-03) |
+| NFR-007 history is append-only | `test_spec_epic_5_02.py` | Passed |
+| NFR-008 weekly update under 5 minutes | MANUAL plain-English read of `raid summary` output — **not run this session; deferred** | Not verified |
+| NFR-009 summary ≤ 50 lines | `test_spec_epic_4_03.py`: 100-item log ≤ 50 lines | Passed (automated); plain-English read deferred (NFR-008) |
+| NFR-010 Python 3.12 or later, no Claude session | Declared minimum in `pyproject.toml`; suite passes from fixture files without a Claude session | Passed on Python 3.14. **Not run on Python 3.12 this session** |
 
-**Not verified, because the specs that carry them are not built:** NFR-005 notes as data, never instructions (SPEC-EPIC-1-06); NFR-008 weekly update under 5 minutes (SPEC-EPIC-2-02), so the timed walkthrough was not done; NFR-009 summary within 400 words (SPEC-EPIC-4-03). NFR-001 performance has no target (OQ-11).
+## Known limitations
 
-## Not in this build
+**File privacy is NOT guaranteed on Windows.** The 0600 file-mode tests are skipped on Windows (SPEC-EPIC-5-04, N-06, owner decision 2026-11-03). On POSIX systems (Linux/macOS) mode 0600 is set and covered by tests. A data file created before the 0600 fix keeps its old mode until the tool next writes it. The name file is written once only, so an old one stays as it was.
 
-**Deferred (2 specs):** SPEC-EPIC-1-05 `/raid-extract` writes proposals from a notes file, and SPEC-EPIC-1-06 extraction ignores instructions hidden in notes. Work on 1-05 is parked on branch `wip/spec-1-05`; it needs six manual runs by the owner. 1-06 was not started.
+**The log is not tamper-evident (F-03, owner decision 2026-10-11 as a documented design limit).** The history is append-only against the tool. Someone who edits `raid-log.json` by hand can change a field, a status, or the history, and the tool will not notice as long as the file is still a well-formed log.
 
-**Out of scope for this run (15 specs, not started):**
+**G-11: owner decision pending.** 161 invisible formatting characters pass through the validator and masking undetected, among them the tag characters (U+E0001, U+E0020–U+E007F), which can carry hidden text, and the direction marks (U+200E, U+200F, U+061C). Full list in `docs/threat-review.md` section 3a.
 
-| Area | Specs |
-|---|---|
-| Working with items | SPEC-EPIC-2-01 list only my items · 2-02 update an item · 2-03 status, and closing with a reason · 2-04 add an item by hand · 2-05 check note and waiting-on party · 2-06 view one item in full · 2-07 mark an item as needing a decision |
-| Flags and duplicates | SPEC-EPIC-3-01 unowned and overdue · 3-02 stale · 3-03 likely duplicates during review · 3-04 merge a proposal into an item |
-| Weekly summary | SPEC-EPIC-4-01, 4-02, 4-03 |
-| Data safety | SPEC-EPIC-5-03 items are never deleted |
+**G-16: owner decision pending.** Whether Claude Code technically enforces `allowed-tools: Read, Write(pending.json)` in the extraction command's front matter is unconfirmed. Behavioral compliance was confirmed by manual testing.
 
-Also not built: the save-guard step G-08, and the end-to-end test the stage 5 command asks for.
+**`test_command_file_mentions_all_keys` is a weak drift guard.** The test matches a key name appearing as a plain word anywhere in the file, not only as a backtick-quoted identifier, so a key could be removed from the contract table but remain mentioned in prose and the test would still pass. (MINOR, stage-5-review.md)
 
-## Known limits of what is built
+**Release condition not yet met:** a dependency scan, starting with pinning the transitive packages `jsonschema` pulls in (`attrs`, `jsonschema-specifications`, `referencing`, `rpds-py`), before anyone else gets this build.
 
-From `docs/threat-review.md` and the open gaps in `docs/reviews/stage-5-review.md`. The owner accepted the 13 open gaps and finding F-03 for this build on 2026-10-11.
+**OQ-08 open:** client approval for notes in an AI session. `/raid-extract` must not be used on real client notes until resolved.
 
-- An item cannot be changed, closed or viewed in full once accepted; only listed.
-- **The log is not tamper-evident (F-03, accepted as a design limit).** The history is append-only against the tool. Someone who edits `raid-log.json` by hand can change a field, a status or the history, and the tool will not notice as long as the file is still a well-formed log.
-- Masking covers the characters the field rules refuse. 161 other invisible formatting characters are neither refused nor masked, among them the zero-width characters (U+200B, U+200C, U+200D, U+2060, U+FEFF) and the direction marks (U+200E, U+200F, U+061C). The full list is in `docs/threat-review.md`, section 3a.
-- A data file created before the 0600 fix keeps its old mode until the tool next writes it. The name file is written once, so an old one stays as it was.
-- The three files are plain text, not encrypted. A project folder kept in its own git repository needs its own ignore lines for them (README).
+**NFR-008 and plain-English check:** not verified this session.
+
+**Python 3.12:** not tested this session (Python 3.14 on Windows only).
+
+**HIGH gates for SPEC-EPIC-1-01, 1-02, 5-01, 5-02, 5-04 were not re-run** in this learning branch; those eight specs were inherited from `main` (N-07, owner decision 2026-11-03).
+
+The following limitations from the prior build remain:
+
 - If the log is saved but `pending.json` cannot then be trimmed, the proposal is shown again and a second accept makes a second item (G-03a). A failed disk write shows a Python error trace (G-03b).
 - The name in the history is whatever was typed; it is not verified. A damaged `raid-config.json` is replaced without a message (G-06).
-- History times have no time zone (G-07).
-- The 80-character title limit counts code points, so some accented or emoji titles count longer than they look (G-10).
-- All messages go to standard output (G-04). An empty owner or due date shows as `-`, and an empty log shows the header only (G-01, G-02); no test pins these.
-- A log written before SPEC-EPIC-5-02 is refused as damaged; there is no migration (stage 5 note N-10).
-- Open and undecided: G-08, G-11, G-13; and G-12, G-16, G-17, which belong to the parked extraction path.
+- History times carry no time zone (G-07).
+- The 80-character title limit counts code points, not displayed characters (G-10).
+- All messages go to standard output (G-04). An empty owner or due date shows as `-`; an empty log shows the header only (G-01, G-02); no test pins these.
+- The three files are plain text, not encrypted. A project folder kept in its own git repository needs its own ignore lines for them (README).
 
 ## Suggested next steps
 
 Suggestions only; scope is the owner's call.
 
 1. Meet the release condition: pin the transitive packages, then run a dependency scan.
-2. Settle G-16 and decide G-11 (whether to refuse tag characters, allowing emoji flag sequences, and the direction marks), do the six manual runs for SPEC-EPIC-1-05, build SPEC-EPIC-1-06 before merging either, and repeat the threat review for the extraction path. These are the owner's conditions for accepting the parked extraction risk.
-3. Build G-08, then SPEC-EPIC-2-06 and 2-02, following `docs/task-dag.md`.
+2. Decide G-11 (tag characters and direction marks — see threat-review.md section 3a for options and trade-offs).
+3. Confirm G-16 (whether `allowed-tools` technical enforcement is sufficient).
+4. Resolve OQ-08 before using `/raid-extract` on real client notes.
+5. Run the tool on Python 3.12 and record the result.
+6. Do the MANUAL plain-English read of `raid summary` output (NFR-008/NFR-009).

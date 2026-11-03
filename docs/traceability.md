@@ -65,3 +65,39 @@ _Stage 2 · Generated from `docs/requirements.md` (approved 2026-10-29) and `doc
 | NEED-15 | REQ-009, REQ-019 | EPIC-2-02, EPIC-5-02 |
 | NEED-16 | REQ-022 | EPIC-5-04 |
 | NEED-17 | REQ-001 | EPIC-1-01 |
+
+---
+
+## Through SPEC → tests
+
+_Added Stage 6 · 2026-11-03 · All 25 specs on `learn/full-rerun`_
+
+| Spec | Test file(s) | Tests pass? |
+|------|-------------|-------------|
+| SPEC-EPIC-1-01 | test_spec_epic_1_01.py | ✓ |
+| SPEC-EPIC-1-02 | test_spec_epic_1_02.py | ✓ |
+| SPEC-EPIC-1-03 | test_spec_epic_1_03.py | ✓ |
+| SPEC-EPIC-1-04 | test_spec_epic_1_04.py | ✓ |
+| SPEC-EPIC-1-05 | test_spec_epic_1_05.py (2 auto) + 7 MANUAL | ✓ / PASS |
+| SPEC-EPIC-1-06 | test_spec_epic_1_06.py | ✓ |
+| SPEC-EPIC-2-01 | test_spec_epic_2_01.py | ✓ |
+| SPEC-EPIC-2-02 | test_spec_epic_2_02.py | ✓ |
+| SPEC-EPIC-2-03 | test_spec_epic_2_03.py | ✓ |
+| SPEC-EPIC-2-04 | test_spec_epic_2_04.py | ✓ |
+| SPEC-EPIC-2-05 | test_spec_epic_2_05.py | ✓ |
+| SPEC-EPIC-2-06 | test_spec_epic_2_06.py | ✓ |
+| SPEC-EPIC-2-07 | test_spec_epic_2_07.py | ✓ |
+| SPEC-EPIC-3-01 | test_spec_epic_3_01.py | ✓ |
+| SPEC-EPIC-3-02 | test_spec_epic_3_02.py | ✓ |
+| SPEC-EPIC-3-03 | test_spec_epic_3_03.py | ✓ |
+| SPEC-EPIC-3-04 | test_spec_epic_3_04.py | ✓ |
+| SPEC-EPIC-4-01 | test_spec_epic_4_01.py | ✓ |
+| SPEC-EPIC-4-02 | test_spec_epic_4_02.py | ✓ |
+| SPEC-EPIC-4-03 | test_spec_epic_4_03.py | ✓ |
+| SPEC-EPIC-5-01 | test_spec_epic_5_01.py | ✓ |
+| SPEC-EPIC-5-02 | test_spec_epic_5_02.py | ✓ |
+| SPEC-EPIC-5-03 | test_boundaries.py | ✓ |
+| SPEC-EPIC-5-04 | test_threat_review_findings.py (mode tests) | ✓ POSIX / skipped Windows |
+| SPEC-EPIC-5-05 | test_performance.py + test_spec_epic_5_05.py (identity) | ✓ |
+
+Verified 2026-11-03 on Python 3.14 Windows: 552 passed, 2 skipped. Not run on Python 3.12 this session.

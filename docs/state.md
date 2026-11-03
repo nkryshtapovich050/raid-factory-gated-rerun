@@ -6,6 +6,6 @@
 | 3 Architecture | APPROVED | 2026-10-30 |
 | 4 Specs | APPROVED | 2026-10-30 |
 | 5 Build | APPROVED | 2026-11-03 |
-| 6 Release | NOT STARTED | — |
+| 6 Release | DRAFT | — |
 
 Statuses: NOT STARTED → DRAFT (awaiting review) → APPROVED
