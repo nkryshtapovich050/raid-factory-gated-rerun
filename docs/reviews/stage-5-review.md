@@ -46,7 +46,7 @@ The prior-run code remains in place (changing it would break the 452 passing tes
 | 10 | SPEC-EPIC-5-02 | test_spec_epic_5_02.py | ✓ | All | From main; passes on new code |
 | 11 | SPEC-EPIC-2-04 | test_spec_epic_2_04.py (7 tests) | ✓ | All | — |
 | 12 | SPEC-EPIC-1-04 | test_spec_epic_1_04.py | ✓ | All | From main; passes on new code |
-| 13 | SPEC-EPIC-1-05 | — | HIGH GATE | — | Deferred — coordinator handles this |
+| 13 | SPEC-EPIC-1-05 | test_spec_epic_1_05.py (2 auto) + 7 MANUAL | ✓ | All | Command approved by owner 2026-11-03; MANUAL runs in stage-5-extract-runs.md |
 | 14 | SPEC-EPIC-1-06 | test_spec_epic_1_06.py (6 tests) | ✓ | All | — |
 | 15 | SPEC-EPIC-2-05 | test_spec_epic_2_05.py (7 tests) | ✓ | All | — |
 | 16 | SPEC-EPIC-2-06 | test_spec_epic_2_06.py (7 tests) | ✓ | All | Status validation skips control-char injections to preserve threat-review masking |
@@ -80,15 +80,17 @@ The prior-run code remains in place (changing it would break the 452 passing tes
 | N-02 | SPEC-EPIC-5-04 | Windows file-mode tests correctly skipped; POSIX behaviour unchanged | Yes |
 | N-03 | History author field | History entries include `user` (from identity.py) | Yes |
 | N-04 | SPEC-EPIC-2-06 | Status validation excludes control-char-containing values to preserve masking behaviour | Yes — noted as D-02 |
-| N-05 | SPEC-EPIC-1-05 | HIGH gate — not built; coordinator will handle separately | Not yet decided |
+| N-05 | SPEC-EPIC-1-05 | Command approved by owner 2026-11-03; MANUAL checks passed; automated tests committed | Resolved |
+| N-06 | SPEC-EPIC-1-05 | Commit 664f439 edited the APPROVED Stage 4 contract table (added `source_date` back) and added Windows skips to the 0600 tests before the full rerun formally started | Accepted — the schema and existing code already included `source_date`; the edit corrected a Stage 4 error |
+| N-07 | SPEC-EPIC-1-01..1-04, 5-01..5-04 | Eight HIGH/MEDIUM specs were counted as built from code and tests inherited from main; no new commits or HIGH gates were re-run in this branch for those eight specs | Accepted — the inherited code and tests pass unchanged; no regression found |
 
 ---
 
 ## Final test results
 
-550 passed, 2 skipped (Windows file-mode tests) in ~17 s on Python 3.14 on Windows.
+552 passed, 2 skipped (Windows file-mode tests) in ~17 s on Python 3.14 on Windows (after SPEC-EPIC-1-05 automated tests added).
 
-SPEC-EPIC-1-05 (`/raid-extract` slash command) not yet built — HIGH gate pending coordinator approval.
+All 25 specs built. SPEC-EPIC-1-05 MANUAL checks passed 2026-11-03; see stage-5-extract-runs.md.
 
 ## pyproject.toml / entry point / README
 
@@ -98,5 +100,7 @@ SPEC-EPIC-1-05 (`/raid-extract` slash command) not yet built — HIGH gate pendi
 
 ## Open notes
 
-- N-05: SPEC-EPIC-1-05 (HIGH tier) deferred; coordinator to present tests and await owner approval before implementing the command prompt.
+- N-05: Resolved 2026-11-03 — SPEC-EPIC-1-05 command approved and committed.
+- N-06/N-07: See Deviations table — two process deviations accepted.
+- **G-11 (OPEN):** Decide whether to refuse tag characters (U+E0001, U+E0020–U+E007F) and direction marks (U+200E, U+200F, U+061C) in `rules.py` and the extraction command. The current masking regex does not cover them. Decision deferred to Stage 6 threat review.
 - MANUAL checks deferred to Stage 6: plain-English summary read-through (SPEC-EPIC-4-03) and Python 3.12 compatibility run (SPEC-EPIC-5-05).
