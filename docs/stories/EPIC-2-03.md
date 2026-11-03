@@ -1,20 +1,22 @@
-# EPIC-2-03 — Status, and closing an item with a reason
+# EPIC-2-03 — `raid update` — edit fields and append history
 
-**Epic:** EPIC-2 Log management · **Covers:** REQ-016, REQ-017, REQ-018 · **Size:** S · **Build order:** 14 of 25
-**Depends on:** EPIC-2-02, EPIC-2-06 · **Open questions:** none
+**Epic:** EPIC-2 Log Management · **Covers:** REQ-010, REQ-019 · **Size:** S · **Build order:** 9 of 25
+**Depends on:** EPIC-2-01, EPIC-2-02
 
-**Story:** As a project manager, I want each item to have a status and to give a reason when I close it, so that 'closed' in the log can be trusted.
+**Story:** As a project manager, I want to update any field of an existing item and have every change recorded automatically, so that the log is current and provides a full audit trail.
 
 ## Acceptance criteria
 
-1. Given a newly accepted item, then its status is Open.
-2. Given open item R-001, when I update its status to Mitigating, then `raid list` shows Mitigating and one history entry records the change from Open.
-3. Given R-001, when I set its status to `Done`, then it is refused with a message listing Open, Mitigating, Closed.
-4. Given open item I-001, when I close it without a reason, then it is refused and its status is still Open.
-5. Given open item I-001, when I close it on 2026-10-10 with the reason "Test environment restored by infra", then its status is Closed, and viewing I-001 shows closed date 2026-10-10 and that reason.
-6. Given Closed item I-001, when I reopen it without a reason, then it is refused and its status is still Closed.
-7. Given Closed item I-001, when I reopen it with the reason "Environment down again", then its status is Open and one history entry records the reopening and that reason.
+1. Given item R-001 with `status: Open`, when `raid update R-001 --status Mitigating` is run, then R-001 has `status: Mitigating`, `last_updated` is today, and a history entry is appended with `field: "status"`, `old_value: "Open"`, `new_value: "Mitigating"`, and a valid ISO 8601 `changed_at`.
+
+2. Given item R-001 with `severity: High`, when `raid update R-001 --severity Medium` is run, then `severity` is `Medium` and a history entry records the change from High.
+
+3. Given a Closed item R-002, when `raid update R-002 --description "new text"` is run, then the command exits with code 1 with a message that Closed items cannot be updated; R-002 is unchanged.
+
+4. Given `raid update R-001 --status Closed` is run, then the command exits with code 1 with a message directing the user to use `raid close` instead.
+
+5. Given a non-existent ID R-999, when `raid update R-999 --severity Low` is run, then the command exits with code 1 and identifies R-999 as not found; the log is unchanged.
 
 ## Notes
 
-Reopening with a reason is decision DEC-15. The same three statuses apply to all four types (decision DEC-21).
+`source_excerpt` cannot be updated (REQ-017, EPIC-1-03). The type field cannot be changed after acceptance. Each change appends exactly one history entry per field changed.

@@ -1,17 +1,20 @@
-# EPIC-3-02 — Flag stale items
+# EPIC-3-02 — `raid flag` — overdue items (past due_date, not Closed)
 
-**Epic:** EPIC-3 Flags and duplicates · **Covers:** REQ-027 · **Size:** S · **Build order:** 19 of 25
-**Depends on:** EPIC-3-01, EPIC-5-02 · **Open questions:** none
+**Epic:** EPIC-3 Flags & Alerts · **Covers:** REQ-012(b) · **Size:** S · **Build order:** 19 of 25
+**Depends on:** EPIC-3-01
 
-**Story:** As a project manager, I want items nobody has touched for two weeks pointed out, so that old risks do not quietly rot.
+**Story:** As a delivery manager, I want items that have passed their due date to be flagged, so that nothing misses its deadline without being noticed.
 
 ## Acceptance criteria
 
-1. Given today is 2026-10-24 and an open item last changed on 2026-10-10, when I run `raid flag`, then it is flagged "stale".
-2. Given today is 2026-10-24 and an open item last changed on 2026-10-11, then it is not flagged "stale".
-3. Given a stale item, when I update any field and run `raid flag` the same day, then it is no longer flagged "stale".
-4. Given an item that is both unowned and stale, then it is shown with both flags.
+1. Given today is 2026-10-29 and D-001 "Cutover depends on Acme finance year-end close" has `due_date: 2026-10-25` and `status: Open`, when `raid flag` is run, then D-001 appears in the overdue section.
+
+2. Given today is 2026-10-29 and R-001 has `due_date: 2026-10-29` (today), when `raid flag` is run, then R-001 does not appear as overdue (overdue means strictly before today, not including today).
+
+3. Given I-001 has `due_date: 2026-10-01` and `status: Closed`, when `raid flag` is run, then I-001 does not appear as overdue (Closed items excluded).
+
+4. Given A-001 has no `due_date`, when `raid flag` is run, then A-001 does not appear as overdue.
 
 ## Notes
 
-"Last changed" is the newest history entry (EPIC-5-02). Day 14 is the boundary by assumption A-5.
+Overdue boundary: `due_date < today` (strictly). Items with no `due_date` are never overdue. The dependency D-001 from the 7 Oct sample notes (due 2026-10-25) is a natural fixture for this story.

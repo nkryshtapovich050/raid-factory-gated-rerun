@@ -1,51 +1,47 @@
-# SPEC-EPIC-2-07 — Mark an item as needing a decision
+# SPEC-EPIC-2-07 — No-delete enforcement
 
-**Story:** EPIC-2-07 · **Covers:** REQ-036 · **Components:** COMP-03, COMP-05
-**Build order:** 17 of 25 · **Risk tier:** LOW (One yes/no field through the existing update path.) · **Depends on:** SPEC-EPIC-2-02, SPEC-EPIC-2-06
+**Story:** EPIC-2-07 · **Covers:** REQ-016 · **Components:** COMP-03, COMP-05
+**Build order:** 17 of 25 · **Risk tier:** LOW (Tests only; the behaviour is already absent — no delete code exists.) · **Depends on:** SPEC-EPIC-2-01
 
 ## Why
 
-As a delivery manager, I want to mark the items that need a decision from the sponsor, so that the weekly summary can put them in front of them.
+As a project manager, I want it to be impossible to delete log items through the CLI, so that the audit trail required by the client PMO is always complete.
 
-The sponsor's summary must show what needs a decision; something has to mark those items (NEED-05, DEC-03).
+REQ-016: no delete command; `raid close` is the only terminal state (NEED-13).
 
 ## Capabilities
 
-- `store.py`: every item has `needs_decision`, false by default.
-- `cli.py`: `raid update <ID> --needs-decision yes|no`; `raid show` prints "Needs a decision" when it is set.
+- `tests/test_no_delete.py`: assertions over the finished CLI and store.
+- No code is added. If a delete path exists anywhere, this spec removes it.
 
 ## Constraints
 
-- A yes/no mark set by the user is how "decisions needed" items are identified (A-9, REQ-036).
-- Each change adds one history entry (ADR-006, REQ-020).
+- The CLI has no `delete` or `remove` sub-command (REQ-016).
+- `store.py` exposes no function whose name contains "delete" or "remove".
+- `raid delete` is unknown and exits non-zero (REQ-016).
 
 ## Non-goals
 
-- Recording what the decision is or who must make it.
-- Having extraction set the mark.
+- Hiding Closed items by default (they are already excluded from `raid list` default view).
+- Archiving.
 
 ## Success signal
 
-Marking R-001 makes `raid show R-001` print "Needs a decision" and adds one history entry; clearing it removes the line and adds one more.
+`raid --help` lists no `delete` command; `raid delete R-001` exits 1 with a message; R-001 is unchanged.
 
 ## Test plan
 
-The Criteria column gives the story's acceptance criterion numbers; CF-n is an item carried forward from the stage 3 review.
-
 | Test | Criteria | Checks |
 |---|---|---|
-| `test_mark_needs_decision` | 1 | Shown by `show`; one entry. REQ-036. |
-| `test_clear_needs_decision` | 2 | No longer shown; one more entry. REQ-036. |
-| `test_mark_unknown_id` | 3 | R-099: exit 1; log unchanged. REQ-036. |
-| `test_mark_twice_adds_one_entry` | 1 | Edge: marking an already marked item adds no entry. |
-| `test_mark_bad_value_refused` | 3 | Failure path: `--needs-decision maybe` refused. |
+| `test_help_has_no_delete` | 1 | `--help` output contains no "delete" or "remove" sub-command. REQ-016. |
+| `test_raid_delete_exits_1` | 2 | `raid delete R-001`: exit 1; message explains items cannot be deleted. REQ-016. |
+| `test_log_unchanged_after_delete_attempt` | 3 | Log byte-identical after `raid delete`. REQ-016. |
+| `test_store_has_no_delete_function` | 1 | `grep -r "def delete\|def remove" src/` returns empty. REQ-016. |
 
 **Test data:** A log with R-001.
 
 ## Definition of done
 
-- Every test in the test plan exists and passes under `pytest` on Python 3.13, with no Claude Code session and no network.
-- Every test names the REQ or NFR it checks, in its name or docstring (NFR-010).
-- The whole suite is still green, and the code uses nothing Python 3.12 lacks (DEC-14).
-- Tests are written before the code for this spec, in the same session.
-- LOW tier: proceed to the next spec once the tests are green, then commit.
+- All tests pass; no Claude Code session, no network.
+- Every test cites REQ-016.
+- LOW tier: proceed once tests are green, then commit.

@@ -1,41 +1,45 @@
 # RAID Log Manager — Architecture (Stage 3, high-level design)
 
-**Status:** DRAFT (awaiting review), revised with decisions DEC-10 to DEC-22 · **Date:** 2026-10-10
-**Upstream:** `docs/requirements.md` (42 REQs, 10 NFRs, DEC-01 to DEC-22), `docs/epics.md`, `docs/stories/`
-**Decisions:** `docs/adr/ADR-001` to `ADR-006`, all Accepted on 2026-10-10.
+**Status:** DRAFT (awaiting review) · **Date:** 2026-10-30
+**Upstream:** `docs/requirements.md` (23 REQs, 10 NFRs, approved 2026-10-29), `docs/epics.md`, `docs/stories/`
+**Decisions:** `docs/adr/ADR-001` to `ADR-005`, all Accepted 2026-10-30.
+
+---
 
 ## 1. Shape
 
-One person runs a command-line tool in a project folder. There is no server, no database and no network. The only AI step, extraction, happens outside the Python tool, in the user's own Claude Code session, and its output is treated as untrusted until a schema check and a human decision have both passed (ADR-002).
+One person runs a command-line tool in a project folder on their local machine. There is no server, no database, and no network. The only AI step — extraction — happens outside the Python tool, in the user's own Claude Code session; its output is treated as untrusted input until a schema check and a human accept have both passed (ADR-002).
 
-A **project folder** is the directory the commands are run from. It holds everything for one project:
+A **project folder** is the directory commands are run from. It holds:
 
 | File | Written by | Purpose |
-|---|---|---|
-| `pending.json` | `/raid-extract` (COMP-01); trimmed by Review (COMP-04) | Proposals awaiting a decision |
-| `raid-log.json` | Log store (COMP-05) only | The log: items, their sources and history |
-| `raid-config.json` | Identity (COMP-09) | The user's name (ADR-005) |
-| `raid-summary-YYYY-MM-DD.md` | Summary generator (COMP-08) | The weekly summary |
+|------|-----------|---------|
+| `pending.json` | COMP-01; cleared by COMP-04 | Proposals awaiting a decision |
+| `raid-log.json` | COMP-05 only | Items, their field values, and change history |
+| `raid-summary-YYYY-MM-DD.md` | CLI (COMP-03) | The weekly summary output |
+
+---
 
 ## 2. Components
 
 | ID | Component | Responsibility | Interface | Data owned |
-|---|---|---|---|---|
-| COMP-01 | `/raid-extract` command | Read one notes file as data and propose RAID items. Lives in `.claude/commands/raid-extract.md`, outside the Python app | In: path to a notes file. Out: a complete `pending.json` matching the contract | None. Never reads or writes the log |
-| COMP-02 | Pending contract and validator | Define what a valid `pending.json` is and reject anything else, naming the file, proposal and field | `validate(path)` → proposals, or an error list | `pending.schema.json` (the contract, ADR-004) |
-| COMP-03 | CLI | Parse commands, call the components, print results and messages, set exit codes. The only part that talks to the terminal or reads the clock | `raid review, add, list, show, update, close, flag, summary` | None |
-| COMP-04 | Review flow | Show each proposal with its excerpt and likely duplicates; take edit, accept, merge or reject; ask for a missing source date; save each decision at once | Driven by the CLI; calls COMP-02, COMP-05, COMP-06 | Removes decided proposals from `pending.json` |
-| COMP-05 | Log store and item rules | The only writer of the log. Atomic save, ID allocation, item rules (allowed values, 80-character title, source required), append-only history, nothing ever removed | `load()`, `add_item()`, `update_item()`, `merge_source()`, `get()`, `all()` | `raid-log.json` |
-| COMP-06 | Duplicate finder | Given a proposal and the log's items, return likely duplicates by the DEC-01 rule. Pure function, no I/O (ADR-003) | `find(proposal, items)` → item IDs | None |
-| COMP-07 | Flagger | Given items and today's date, return unowned, overdue and stale flags. Pure function | `flags(items, today)` | None |
-| COMP-08 | Summary generator | Given items and today's date, produce the summary text: five sections, ranking, 5-per-section cap, trimming to 400 words. Pure function; reuses COMP-07's overdue rule | `render(items, today)` → markdown | None (the CLI writes the file) |
-| COMP-09 | Identity | Ask for the user's name once and return it for history entries | `current_user()` | `raid-config.json` |
+|----|-----------|---------------|-----------|-----------|
+| COMP-01 | `/raid-extract` command | Read one notes file as data and propose RAID items. Lives in `.claude/commands/raid-extract.md`, outside the Python app. | In: path to notes file. Out: `pending.json` matching the pending contract | None. Never reads or writes the log |
+| COMP-02 | Pending contract and validator | Define what a valid `pending.json` is (`pending.schema.json`) and reject any file that does not match, naming the offending proposal and field | `validate(path)` → proposals, or an error list | `pending.schema.json` (ADR-004) |
+| COMP-03 | CLI | Parse commands, call the other components, print results and messages, set exit codes. The only component that talks to the terminal or reads the clock | `raid review\|add\|list\|show\|update\|close\|flag\|summary` | None |
+| COMP-04 | Review flow | Show each proposal with its excerpt and any likely duplicates; take edit / accept / reject / merge; enforce owner before acceptance; remove decided proposals from `pending.json` | Driven by CLI; calls COMP-02, COMP-05, COMP-06 | Clears decided proposals from `pending.json` |
+| COMP-05 | Log store and item rules | The only writer of `raid-log.json`. Atomic save (ADR-001). ID allocation; source_excerpt immutable; status transition enforcement; append-only history (ADR-005); save guard; malformed log detection on load; file mode 0600 on POSIX (REQ-022) | `load()`, `add_item()`, `update_item()`, `close_item()`, `get(id)`, `all()` | `raid-log.json` |
+| COMP-06 | Duplicate finder | Given a proposal and the log's items, return IDs of likely duplicates by the similarity rule (ADR-003). Pure function, no I/O | `find(proposal, items)` → list of item IDs | None |
+| COMP-07 | Flagger | Given items and today's date, return items grouped as unowned, overdue, and stale. Pure function | `flags(items, today)` → {unowned, overdue, stale} | None |
+| COMP-08 | Summary generator | Given items and today's date, produce the summary markdown: five sections (top risks, new this week, overdue, unowned, needs-decision), ≤50 lines. Pure function; reuses COMP-07's flag logic | `render(items, today)` → markdown string | None (CLI writes the file) |
 
-Design rules that hold everywhere:
-- Only COMP-05 writes `raid-log.json`, and every write goes through one save routine (ADR-001).
-- COMP-06, COMP-07 and COMP-08 are pure functions of their inputs, so they are tested without files or a real clock.
-- "Today" enters through the CLI and is passed down, so tests fix the date.
-- Text from notes is only ever stored and displayed. No component interprets it.
+**Design rules that hold everywhere:**
+- Only COMP-05 writes `raid-log.json`; every write goes through one save routine (ADR-001).
+- COMP-06, COMP-07, and COMP-08 are pure functions: no file I/O, no real clock, fully testable with fixtures.
+- "Today" is read by CLI (COMP-03) and passed down as a parameter, so tests fix the date.
+- Text from notes or proposals is only ever stored and displayed; no component interprets it as an instruction.
+
+---
 
 ## 3. Diagram
 
@@ -46,7 +50,7 @@ flowchart LR
         EX[COMP-01<br/>/raid-extract]
     end
     EX -->|writes| PJ[(pending.json)]
-    subgraph PY[Python CLI: no network, no API key]
+    subgraph PY[Python CLI · no network · no API key]
         CLI[COMP-03 CLI]
         VAL[COMP-02 Validator<br/>+ pending.schema.json]
         REV[COMP-04 Review flow]
@@ -54,7 +58,6 @@ flowchart LR
         STORE[COMP-05 Log store<br/>and item rules]
         FLAG[COMP-07 Flagger]
         SUM[COMP-08 Summary generator]
-        ID[COMP-09 Identity]
         CLI --> REV
         REV --> VAL
         REV --> DUP
@@ -63,102 +66,103 @@ flowchart LR
         CLI --> FLAG
         CLI --> SUM
         SUM --> FLAG
-        STORE --> ID
     end
-    PJ -->|read, then trimmed| REV
-    STORE <-->|atomic save| LOG[(raid-log.json)]
-    ID <--> CFG[(raid-config.json)]
+    PJ -->|read, then cleared| REV
+    STORE <-->|atomic save, mode 0600| LOG[(raid-log.json)]
     CLI -->|writes| MD[raid-summary-DATE.md]
-    user((Delivery manager)) -->|decides every item| CLI
+    user((Delivery manager)) -->|decides every proposal| CLI
     MD --> sponsor((Client sponsor))
 ```
 
+---
+
 ## 4. Data flow: paste notes → review → log → summary
 
-1. The manager saves call notes as a file and runs `/raid-extract <notes file>` in Claude Code. COMP-01 reads the file as data and writes a complete `pending.json`: one proposal per item with type, title, description, owner, severity, due date, source excerpt and, only if the notes state a full date with a year, the source date.
-2. The manager runs `raid review`. COMP-02 validates the whole file first. Any failure stops here with a message; nothing is shown and the log is untouched.
-3. For each proposal, COMP-04 shows it with its excerpt and any likely duplicates from COMP-06, Closed items included. The manager may edit fields; an edit that breaks a rule is refused. A changed type or title re-runs the duplicate check.
-4. On **accept**, a missing source date is asked for, then COMP-05 allocates the next ID for the type, writes the creation history entry with the user's name from COMP-09, and saves atomically. On **merge**, the proposal's excerpt and date are added to the existing item's sources, the item's title, owner, severity and due date stay as they were, and a history entry records it. If the existing item is Closed, the manager is told before confirming that the merge will reopen it; on confirming, the item returns to Open in the same save, with a second history entry giving the reason "reopened by merge of a new proposal" (DEC-22). On **reject**, nothing is written to the log and the rejection is not recorded.
-5. After each decision the proposal is removed from `pending.json` (atomic write), so an interrupted review resumes with only the undecided ones.
-6. Day to day, `raid list`, `show`, `update`, `close` and `flag` read and change the log through COMP-05, and `raid add` puts in an item by hand with the source "Added manually" and no duplicate check. Every change adds one history entry. A type cannot be changed; a Closed item can be reopened with a reason.
-7. On Friday, `raid summary` loads the log, COMP-08 renders at most 400 words, and the CLI writes `raid-summary-YYYY-MM-DD.md`. The manager sends that file. The log is not changed.
+1. The manager saves call notes as a file and runs `/raid-extract <notes file>` in Claude Code. COMP-01 reads the file as untrusted data and writes a complete `pending.json`: one proposal per candidate item, with type, title, description, owner, severity, due_date (optional), and source_excerpt.
+2. The manager runs `raid review`. COMP-02 validates the whole file against `pending.schema.json`. Any failure stops here with a message naming the bad field; nothing is shown and the log is untouched.
+3. For each proposal, COMP-04 shows it with its excerpt and any likely duplicates from COMP-06. The manager may edit fields; an edit that produces an invalid value is refused and the proposal is re-shown.
+4. On **accept**: the manager must supply an owner if the field is empty (REQ-006). COMP-05 allocates the next ID for the type, stores the item with `raised_date: today` and `source_excerpt` locked, appends a `created` history entry, and saves atomically. On **merge**: COMP-05 updates the existing item's description to the proposal's description and appends a history entry. On **reject**: nothing is written to the log.
+5. After each decision, COMP-04 removes that proposal from `pending.json` (atomic write). An interrupted review resumes with only the undecided proposals.
+6. Day-to-day, `raid list`, `show`, `update`, `close`, `flag`, and `add` operate via COMP-05. Every field change via `raid update` or `raid close` appends one history entry per changed field. A Closed item cannot be updated. `source_excerpt` cannot be changed after acceptance.
+7. `raid summary` loads the log; COMP-08 renders at most 50 lines of markdown; CLI writes `raid-summary-YYYY-MM-DD.md`. The log is not modified.
 
-## 5. Shape of the data (HLD level only)
+---
 
-- **Log file:** a schema version, one "next number" counter per type (so IDs are never reused), and the list of items.
-- **Item:** ID, type, title, description, owner, severity, due date, status, closed date and reason, decision mark, check note (assumptions), waiting-on (dependencies), a list of **sources** (excerpt + date each), and a **history** list.
-- **Sources is a list** so a merge can add a second excerpt. The first source is the item's original one and can never be emptied. This settles stage 1 finding R-07.
-- **History entry:** timestamp, user name, what changed (created, field old → new, merged). "Created on" and "last changed" are read from the history, which is what the stale flag and "new this week" use (ADR-006).
+## 5. Data shape (HLD)
+
+**Log file structure:**
+```
+{
+  "schema_version": "1",
+  "counters": {"R": 2, "A": 1, "I": 1, "D": 1},
+  "items": [ ... ]
+}
+```
+The per-type counter ensures IDs are never reused after closure (REQ-004).
+
+**Item fields:** `id`, `type`, `title`, `description`, `owner`, `severity` (High/Medium/Low), `status` (Open/Mitigating/Closed), `due_date` (optional), `source_excerpt` (immutable), `raised_date`, `last_updated`, `closed_date` (optional), `close_reason` (optional), `validation_method` (Assumptions only, optional), `blocking_party` (Dependencies only, optional), `history` (append-only list).
+
+**History entry:** `{ "field": "status", "old_value": "Open", "new_value": "Mitigating", "changed_at": "2026-10-30T09:15:00" }`. A creation event uses `field: "created"`, `old_value: null`, `new_value: null`. Entries are immutable once written (ADR-005).
+
+---
 
 ## 6. Requirements → components
 
-| Component | Requirements |
-|---|---|
-| COMP-01 `/raid-extract` | REQ-001, REQ-002, REQ-003, REQ-004, REQ-039, REQ-042 |
-| COMP-02 Validator | REQ-005, REQ-006, REQ-041 (in `pending.json`) |
-| COMP-03 CLI | REQ-014, REQ-015, REQ-034 (output), REQ-019 (no delete command) |
-| COMP-04 Review flow | REQ-007, REQ-008, REQ-009, REQ-024, REQ-040 |
-| COMP-05 Log store and item rules | REQ-010, REQ-011, REQ-012, REQ-013, REQ-016, REQ-017, REQ-018, REQ-019, REQ-020, REQ-021, REQ-022, REQ-036, REQ-041 |
-| COMP-06 Duplicate finder | REQ-023 |
-| COMP-07 Flagger | REQ-025, REQ-026, REQ-027 |
-| COMP-08 Summary generator | REQ-028, REQ-029, REQ-030, REQ-031, REQ-032, REQ-033, REQ-037, REQ-038 |
-| COMP-09 Identity | REQ-035 |
+| Component | Requirements covered |
+|-----------|---------------------|
+| COMP-01 `/raid-extract` | REQ-018 |
+| COMP-02 Validator | REQ-002 |
+| COMP-03 CLI | REQ-003 (dispatch), REQ-007 (add), REQ-008 (list), REQ-009 (show), REQ-016 (no delete command) |
+| COMP-04 Review flow | REQ-003 (review loop), REQ-005 (duplicate warning), REQ-006 (owner enforcement), REQ-017 (excerpt locked on accept) |
+| COMP-05 Log store | REQ-001 (data model), REQ-004 (IDs), REQ-010 (update + history), REQ-011 (close), REQ-015 (atomic write), REQ-016 (no delete), REQ-017 (excerpt immutable), REQ-019 (history entries), REQ-020 (validation_method), REQ-021 (blocking_party), REQ-022 (file mode), REQ-023 (malformed log) |
+| COMP-06 Duplicate finder | REQ-005 |
+| COMP-07 Flagger | REQ-012 |
+| COMP-08 Summary generator | REQ-013, REQ-014 |
+
+---
 
 ## 7. NFRs → components
 
-| NFR | Component | Mechanism | How it is verified |
-|---|---|---|---|
-| NFR-001 Performance | — | None identified (OQ-11). The design loads and rewrites the whole file on each change, which is fine for hundreds of items and would need revisiting for tens of thousands | Not verified |
-| NFR-002 Atomic writes | COMP-05 | Write the new content to a temporary file in the same folder, flush it to disk, then replace the log in one operating-system step (ADR-001) | Test injects a failure at each step of the save and checks the log equals the before or the after state |
-| NFR-003 Never lose accepted items | COMP-05, COMP-04 | A save guard refuses any save in which an existing item ID is missing. Each accept is saved at once. A log that cannot be read is never overwritten: the command stops with a message | Command-sequence test; interrupted-review test; corrupted-log test |
-| NFR-004 No network, no API key | COMP-02 to COMP-09 | Standard library plus one offline validation library (ADR-004). No code path opens a connection or reads a key | Test suite runs with sockets blocked; import check over `src/` |
-| NFR-005 Notes are data, not instructions | COMP-01, COMP-02, COMP-04 | Four layers (ADR-002): the command's prompt fences the notes as data; the command's allowed tools are limited to reading the notes and writing `pending.json` (REQ-042); the validator accepts only the contract's fields, allowed values and lengths and rejects control characters; a human sees the excerpt and decides every item. The CLI never executes or interprets proposal text | Trap-fixture run of `/raid-extract` checked by a person; automated check of the command file's allowed tools; validator tests with extra fields, wrong values and control characters |
-| NFR-006 Data stays local | COMP-03, COMP-05, COMP-08, COMP-09 | Every file the tool writes is one of the four named files in the project folder (ADR-005) | Test asserts no file outside the project folder is created or changed |
-| NFR-007 Append-only history | COMP-05 | The same save guard refuses any save in which an existing history entry is changed or missing (ADR-006). There is no interface that edits history | Test compares history before and after every command; test that a tampering update is refused |
-| NFR-008 Under 5 minutes a week | COMP-03 | One command lists a person's items, one command updates an item | Timed walkthrough at stage 6 |
-| NFR-009 Summary ≤ 400 words | COMP-08, COMP-05 | Titles are at most 80 characters; the generator caps each section at 5, then drops the lowest-ranked items until the word count fits | Word count on a worst-case 40-item log |
-| NFR-010 Python 3.12 or later, pytest, no Claude session | all Python components | Pure functions for the rules; fixtures for `pending.json`; date passed in; a declared minimum version of 3.12 and no language or library feature newer than 3.12 | Tests run on Python 3.13; 3.12 compatibility by inspection; every REQ has a test citing its ID |
+| NFR | Component(s) | Mechanism | Verification |
+|-----|-------------|-----------|--------------|
+| NFR-001 Performance <2 s at 500 items | COMP-03, COMP-05 | Whole-file load-and-rewrite on each command; acceptable at hundreds of items; no caching or indexing in v1 | pytest timed test with 500-item fixture (EPIC-5-05) |
+| NFR-002 Crash-safe writes | COMP-05 | Write to temp file, flush, rename (ADR-001) | pytest with monkeypatched rename (EPIC-5-01) |
+| NFR-003 No network, no API key | COMP-02–COMP-08 | Standard library + `jsonschema` only (ADR-004); no import opens a socket | Test suite with sockets blocked; import grep over `src/` (EPIC-5-03) |
+| NFR-004 File mode 0600 | COMP-05 | Mode is set on the temp file before rename; each write enforces it | pytest checks `stat().st_mode` on POSIX (EPIC-5-04) |
+| NFR-005 Auditability: history present and immutable | COMP-04 (creation), COMP-05 (updates) | Creation history entry on accept; field-change entry on each `update`/`close`; save guard refuses any save that modifies or removes an existing entry | pytest compares history before and after every command (EPIC-5-02) |
+| NFR-006 Usability <5 min/week | COMP-03, COMP-07 | Single commands for list-by-owner and update | Timed walkthrough at Stage 6 |
+| NFR-007 Coverage ≥80% | All Python components | Pure-function design maximises testability without file fixtures | `pytest --cov=src` (EPIC-5-05) |
+| NFR-008 Python 3.12 + 3.13 | All Python components | No syntax or library feature newer than 3.12 | Test run on both versions (EPIC-5-05) |
+| NFR-009 Summary ≤50 lines | COMP-08 | Generator counts output lines; truncates sections with "N more items in the log" | pytest with 100-item fixture (EPIC-4-03) |
+| NFR-010 ID uniqueness, monotonic count | COMP-05 | Per-type counter in log file header; save guard checks no ID was removed | pytest asserts unique IDs and non-decreasing count (EPIC-5-02) |
+
+---
 
 ## 8. What happens when things go wrong
 
 | Situation | Behaviour |
-|---|---|
-| `pending.json` is not valid JSON, or was only partly written | COMP-02 reports a parse error; nothing is shown; log untouched |
-| One proposal is invalid (missing field, bad type, 81-character title, extra field) | The whole file is rejected with the proposal number and field named |
-| A proposal contains instructions copied from the notes | They are stored and shown as text. Nothing acts on them. The manager sees the excerpt and rejects the item |
-| The process dies during a save | The log is either the old or the new version; a leftover temporary file is ignored and replaced by the next save |
-| The review is interrupted | Items already accepted are in the log; only undecided proposals remain in `pending.json` |
-| The process dies after the log is saved but before `pending.json` is trimmed | The proposal is shown again next time, and the duplicate finder shows the item it already became |
-| `raid-log.json` is damaged or hand-edited into an invalid state | Every command stops with a message naming the problem; the file is never overwritten |
+|-----------|-----------|
+| `pending.json` is not valid JSON or partially written | COMP-02 reports a parse error; nothing shown; log untouched |
+| A proposal has a missing or invalid field | Whole file rejected; message names the proposal index and field |
+| Notes file contains embedded instructions | Text is stored as `source_excerpt` and shown to the manager; nothing executes it |
+| Process dies during a log save | Log is either the previous or new complete file; leftover temp file is harmless and overwritten on the next save |
+| Review is interrupted | Accepted items are in the log; undecided proposals remain in `pending.json` |
+| `raid-log.json` is manually edited into an invalid state | COMP-05 detects on load; every command stops with a message naming the bad item and field; file not overwritten |
+
+---
 
 ## 9. Stack
 
-From the brief: command-line tool, Python 3.12 or later, pytest, one JSON file per project, extraction as a Claude Code command. The tool is built and tested on Python 3.13 with code kept compatible with 3.12 (DEC-14). The CLI has eight commands: the brief's `add`, `review`, `list`, `flag`, `summary`, plus `show`, `update` and `close` (DEC-11). Added by this design: the standard library's argument parser, and one third-party library, `jsonschema`, for validating `pending.json` (ADR-004, DEC-12). Code goes in `src/raid/`, tests in `tests/`.
+From the brief: command-line tool, Python 3.12 or later, pytest, one JSON file per project, extraction as a Claude Code command. Built and tested on Python 3.12 and Python 3.13 (NFR-008). CLI via `argparse` (stdlib). One third-party runtime dependency: `jsonschema` for validating `pending.json` (ADR-004). Code in `src/raid/`, tests in `tests/`.
 
-## 10. Points this design depends on
+---
 
-| # | Point | Position | Status |
-|---|---|---|---|
-| 1 | What happens to `pending.json` after review | Decided proposals are removed; rejections are not recorded | Decided, DEC-10 |
-| 2 | Commands beyond the brief's five | `show`, `update`, `close` added | Decided, DEC-11 |
-| 3 | Who can use a log | One local user; single writer, no locking; the name file sits in the project folder | Decided, DEC-13 |
-| 4 | Type changes and reopening | A type cannot change after acceptance; a Closed item can be reopened with a reason | Decided, DEC-15 |
-| 5 | Values on merge | The existing item's values are kept; only the source is added | Decided, DEC-15 |
-| 6 | Severity scale | High, Medium, Low, used in the contract and in ranking | Decided, DEC-18 |
-| 7 | Supported operating systems | macOS only for v1 | Decided, DEC-16 |
-| 8 | Duplicates | Closed items are offered as likely duplicates; `raid add` does not run the check | Decided, DEC-17 |
-| 9 | Extraction permissions | The command's allowed tools are limited to reading the notes file and writing `pending.json` | Decided, DEC-19 |
+## 10. Known limitations of v1
 
-## 11. Known limitations of v1
-
-These are accepted consequences of the decisions above. They go into the release note in stage 6.
-
-| # | Limitation | Why | Source |
-|---|---|---|---|
-| L-1 | **Rejected proposals are not recorded.** Once a proposal is rejected in review it is gone; there is no trace of what extraction suggested and the manager turned down | Decided proposals are removed from `pending.json` | DEC-10 |
-| L-2 | **Single user.** One person uses a project folder. There is no locking: if two people save to the same log, the last save wins and the other change is lost without warning. The project manager has no separate way in | No logins or multi-user in v1 | DEC-13, ADR-001, ADR-005 |
-| L-3 | The name in the history is typed once per project and is not verified. The history is protected against the tool's own mistakes, not against someone editing the file by hand | No logins; plain JSON file | ADR-005, ADR-006 |
-| L-4 | Duplicates that are worded differently are not detected, two items already in the log cannot be merged, and an item added by hand is not checked for duplicates | Fixed key-word rule; merge exists only in review; `raid add` skips the check | ADR-003, DEC-17 |
-| L-5 | Built and tested on Python 3.13. Compatibility with Python 3.12 is by inspection, not by a test run on 3.12 | No Python 3.12 on the build machine | DEC-14 |
-| L-6 | Extraction quality and its resistance to instructions hidden in notes are checked by hand, not by automated tests | The CLI never runs extraction | ADR-002 |
-| L-7 | **macOS only.** The tool is built and tested on macOS. It is expected to work on Linux and Windows, but that is not tested or supported in v1 | Only the build machine is tested | DEC-16 |
+| # | Limitation | Why |
+|---|-----------|-----|
+| L-1 | Rejected proposals are not recorded; there is no trace of what extraction suggested and the manager turned down | Proposals are cleared from `pending.json` after a decision |
+| L-2 | Single user. Two simultaneous writers means the last save wins silently | v1 is single-user (ASS-03); multi-user needs file locking and a new ADR-001 successor |
+| L-3 | Reworded duplicates ("supplier delay" vs "vendor running late") are not detected | Rule-based similarity is character-level; it does not understand semantics (ADR-003) |
+| L-4 | Extraction quality and prompt-injection resistance are verified by hand run only, not by pytest | The Python CLI never runs the slash command (ADR-002) |
+| L-5 | File mode 0600 test is skipped on Windows | `os.chmod` behaviour differs; NFR-004 is POSIX-only (EPIC-5-04) |

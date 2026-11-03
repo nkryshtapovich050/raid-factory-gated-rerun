@@ -1,52 +1,49 @@
-# SPEC-EPIC-2-06 — View one item in full
+# SPEC-EPIC-2-06 — Malformed log detection on read commands
 
-**Story:** EPIC-2-06 · **Covers:** REQ-034 · **Components:** COMP-03, COMP-05
-**Build order:** 11 of 25 · **Risk tier:** LOW (Read-only output.) · **Depends on:** SPEC-EPIC-1-04, SPEC-EPIC-5-02
+**Story:** EPIC-2-06 · **Covers:** REQ-023 · **Components:** COMP-05
+**Build order:** 16 of 25 · **Risk tier:** MEDIUM (Touches the load path; must not write on error.) · **Depends on:** SPEC-EPIC-2-01, SPEC-EPIC-2-02
 
 ## Why
 
-As a delivery manager, I want to see everything about one item, including what was said and every change since, so that I can answer the client when they challenge it.
+As a delivery manager, I want to be told clearly when the log file is corrupt, so that a bad file never silently produces wrong output.
 
-The manager needs to see what was actually said and every change since (NEED-07, NEED-12).
+REQ-023 covers three malformed-log classes; the spec ensures every read command detects them (NEED-13).
 
 ## Capabilities
 
-- `cli.py`: `raid show <ID>` prints all the item's fields, then each source (excerpt and date), then the history oldest first, each entry with its date, the name and what changed.
-- `store.py`: `get(id)`; an unknown ID is an error the CLI reports with exit code 1.
-- Fields that later specs add (closed date and reason, check note, waiting-on, decision mark) are printed when present.
+- `store.py`: extend `load()` to validate each item after JSON parse. For each item, check: all required fields are present, each field value is the expected type (string where a string is required; `null` or string for optional string fields; valid status value). If any item fails, raise with a structured error naming the item's `id` (or index if id is missing), the field, and the reason.
+- `cli.py`: any read command that calls `load()` and catches this error prints a human-readable message (item ID and field) and exits 1. No command writes after a failed load.
 
 ## Constraints
 
-- `show` never writes (ADR-001, NFR-003).
-- History is displayed, never edited (ADR-006, NFR-007).
+- The log is never overwritten after a failed load (REQ-023, ADR-001).
+- Detection covers: missing required field, non-string value where string expected, unknown status value (REQ-023).
 
 ## Non-goals
 
-- Filtering or searching history.
-- Any output format other than plain text.
+- Auto-repairing the log.
+- Detecting every possible corruption (only the three classes in REQ-023).
 
 ## Success signal
 
-`raid show R-001` prints the item's fields, its excerpt, its source date and both history entries, and the log file is byte-identical afterwards.
+Given `raid-log.json` where item R-003 has `title: 42`, `raid list` exits 1 and the message names R-003 and the `title` field.
 
 ## Test plan
 
-The Criteria column gives the story's acceptance criterion numbers; CF-n is an item carried forward from the stage 3 review.
-
 | Test | Criteria | Checks |
 |---|---|---|
-| `test_show_fields_and_source` | 1 | Output has the eight fields, the excerpt and 2026-10-07. REQ-034. |
-| `test_show_history_oldest_first` | 2 | Two entries in order, each with date and "Sean Murphy". REQ-034. |
-| `test_show_unknown_id` | 3 | R-099: exit 1, message says it does not exist. REQ-034. |
-| `test_show_changes_nothing` | 4 | Log byte-identical. REQ-034. |
-| `test_show_id_is_case_insensitive` | 3 | Edge: `r-001` finds R-001. |
+| `test_numeric_title_detected` | 1 | title=42: exit 1; message names R-003 and "title". REQ-023. |
+| `test_missing_description_detected` | 2 | A-001 missing `description`: exit 1; message names the field. REQ-023. |
+| `test_unknown_status_detected` | 3 | I-001 with status="Suspended": exit 1; message names I-001 and "status". REQ-023. |
+| `test_log_not_modified_on_error` | 4 | Log byte-identical after each of the above. REQ-023. |
+| `test_detection_in_raid_show` | 2 | Same malformed log: `raid show A-001` also exits 1 with the message. REQ-023. |
+| `test_detection_in_raid_flag` | 3 | Same malformed log: `raid flag` exits 1. REQ-023. |
+| `test_valid_log_loads_fine` | — | A well-formed log with all optional fields null: loads without error. |
 
-**Test data:** A log with R-001 from P1, owner later set to "Priya Nair".
+**Test data:** Malformed log fixtures in `tests/fixtures/logs/`: `numeric_title.json`, `missing_description.json`, `bad_status.json`.
 
 ## Definition of done
 
-- Every test in the test plan exists and passes under `pytest` on Python 3.13, with no Claude Code session and no network.
-- Every test names the REQ or NFR it checks, in its name or docstring (NFR-010).
-- The whole suite is still green, and the code uses nothing Python 3.12 lacks (DEC-14).
-- Tests are written before the code for this spec, in the same session.
-- LOW tier: proceed to the next spec once the tests are green, then commit.
+- All tests pass; no Claude Code session, no network.
+- Every test cites REQ-023.
+- MEDIUM tier: show the owner the diff before committing.

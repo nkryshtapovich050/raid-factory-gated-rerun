@@ -1,17 +1,18 @@
-# EPIC-1-03 — Edit a proposal before accepting it
+# EPIC-1-03 — Source excerpt stored and immutable
 
-**Epic:** EPIC-1 Extraction and review · **Covers:** REQ-009, REQ-041 · **Size:** S · **Build order:** 7 of 25
-**Depends on:** EPIC-1-01, EPIC-1-02 · **Open questions:** none
+**Epic:** EPIC-1 Extraction & Review · **Covers:** REQ-017 · **Size:** S · **Build order:** 6 of 25
+**Depends on:** EPIC-1-01
 
-**Story:** As a delivery manager, I want to correct a proposal during review, so that what enters the log is right the first time.
+**Story:** As a delivery manager, I want every accepted item to store the exact text it came from and for that text to be locked, so that I can show the client what was actually said when they challenge an item.
 
 ## Acceptance criteria
 
-1. Given the proposal "Test environment down" typed Risk with an empty owner, when I edit type to Issue and owner to "Priya Nair" and then accept, then the log item is I-001 with owner "Priya Nair".
-2. Given a proposal under review, when I edit its type to `Question`, then the edit is refused with the four allowed values and the proposal is still awaiting my decision.
-3. Given a proposal under review, when I edit its title to one of 81 characters, then the edit is refused with a message stating the 80-character limit and the proposal is still awaiting my decision.
-4. Given a proposal I have edited, when I reject it, then nothing is added to the log.
+1. Given a proposal with source_excerpt="Tom said the client security review for the new cloud tenant hasn't started; Lena thinks it could take 3-4 weeks. If it slips past 28 Oct we miss the cutover window.", when the proposal is accepted, then `raid show R-001` displays that exact excerpt, character for character.
+
+2. Given accepted item R-001, when `raid update R-001 --source-excerpt "changed text"` is run, then the command exits with code 1 with a message that `source_excerpt` is immutable, and `raid show R-001` still shows the original excerpt.
+
+3. Given `raid show R-001` is run, then `raid-log.json` is byte-identical before and after the command.
 
 ## Notes
 
-Severity is High, Medium or Low (decision DEC-18).
+`source_excerpt` is a required field in `pending.json` (REQ-002 validates this). The field is stored exactly as given by the extraction output; the Python CLI does not parse or modify it.

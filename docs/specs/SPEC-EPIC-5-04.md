@@ -1,56 +1,46 @@
-# SPEC-EPIC-5-04 — The tool stays local: no network, no API key
+# SPEC-EPIC-5-04 — File permissions: data files created 0600 on POSIX
 
-**Story:** EPIC-5-04 · **Covers:** NFR-004, NFR-006 · **Components:** COMP-02 to COMP-09 (whole Python tool)
-**Build order:** 3 of 25 · **Risk tier:** MEDIUM (Adds the suite-wide safety net; no product behaviour.) · **Depends on:** SPEC-EPIC-1-01
+**Story:** EPIC-5-04 · **Covers:** REQ-022, NFR-004 · **Components:** COMP-05
+**Build order:** 4 of 25 · **Risk tier:** HIGH (File system security; touches the save routine from SPEC-EPIC-5-01.) · **Depends on:** SPEC-EPIC-5-01
 
 ## Why
 
-As a delivery manager, I want the tool to keep everything in local files and never contact a service, so that client notes do not leave my machine through it.
+As a delivery manager, I want data files to be readable only by me, so that other users on the same machine cannot access project log data.
 
-Client notes must not leave the machine through the tool (NEED-06): no network, no key, no writes outside the project folder (NFR-004, NFR-006).
+REQ-022 requires mode 0600 on POSIX (NEED-07, NEED-16).
 
 ## Capabilities
 
-- `tests/conftest.py`: a fixture applied to every test that replaces socket creation with a function that fails the test.
-- `tests/test_boundaries.py`: an import check that parses every file under `src/` and fails on `socket`, `urllib`, `http`, `requests`, `httpx`, `subprocess` used to start a model, or any `anthropic` package.
-- A fixture that snapshots a parent folder around the project folder and fails if anything outside the project folder is created or changed.
-- A test that runs each command with every `*_API_KEY` and `ANTHROPIC_*` variable removed.
+- `src/raid/store.py`: in `_save()`, before the final `os.rename`, call `os.chmod(tmp_path, 0o600)`. This means every write — whether to a new file or an update — leaves the file at mode 0600. A file with a wider mode set by hand-editing becomes 0600 on the next write.
+- Tests for Windows: `pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")` applied to all mode-checking tests.
 
 ## Constraints
 
-- The Python code never calls a model, a model-calling subprocess, or the network (ADR-002, NFR-004).
-- Every file the tool writes is in the project folder (ADR-005, NFR-006).
-- `jsonschema` is the only third-party runtime dependency (ADR-004, DEC-12).
+- Mode is set on the temp file before rename (REQ-022, ADR-001): the rename atomically delivers a 0600 file.
+- Windows is skipped; the test should still run on Linux/macOS (NFR-008).
 
 ## Non-goals
 
-- Checking what the Claude Code session does with notes (OQ-08 is the owner's sign-off).
-- Operating-system firewalls or sandboxing.
+- Changing file ownership.
+- Encrypting the log.
 
 ## Success signal
 
-The full suite passes with sockets blocked, and the import check and the outside-write check both pass.
+On a POSIX system, after `raid review` creates `raid-log.json` for the first time, `stat().st_mode & 0o777 == 0o600`.
 
 ## Test plan
 
-The Criteria column gives the story's acceptance criterion numbers; CF-n is an item carried forward from the stage 3 review.
-
 | Test | Criteria | Checks |
 |---|---|---|
-| `test_suite_runs_with_sockets_blocked` | 1 | The blocking fixture is active for every test; a canary test proves a socket attempt fails. NFR-004. |
-| `test_no_network_imports_in_src` | 2 | Zero forbidden imports under `src/`. NFR-004. |
-| `test_import_check_catches_a_planted_import` | 2 | Failure path: the checker flags a sample file that imports `urllib`. |
-| `test_no_writes_outside_project_folder` | 3 | `raid review` and `raid list` change nothing outside the folder. NFR-006. |
-| `test_commands_work_without_api_keys` | 4 | Each command built so far exits 0 with key variables unset. NFR-004. |
-| `test_only_declared_dependency_is_jsonschema` | 2 | Edge: `pyproject.toml` lists exactly one runtime dependency. DEC-12. |
+| `test_new_log_is_mode_0600` | 1 | After first write: `st_mode & 0o777 == 0o600`. Skipped on Windows. REQ-022. |
+| `test_wider_mode_corrected_on_write` | 2 | Hand-set 0o644; after `raid update` write: mode is 0o600. Skipped on Windows. REQ-022. |
+| `test_internal_counter_file_is_0600` | 3 | Any internal file the CLI creates (e.g. `.tmp` before rename) is not left with wider permissions. Skipped on Windows. REQ-022. |
+| `test_mode_check_skipped_on_windows` | — | The skip condition is correct: on POSIX the test runs; on Windows it is skipped. |
 
-**Test data:** No product data. The outside-write check uses a temporary parent folder with a sentinel file.
+**Test data:** Temporary folders created by tests.
 
 ## Definition of done
 
-- Every test in the test plan exists and passes under `pytest` on Python 3.13, with no Claude Code session and no network.
-- Every test names the REQ or NFR it checks, in its name or docstring (NFR-010).
-- The whole suite is still green, and the code uses nothing Python 3.12 lacks (DEC-14).
-- Later specs add their commands to the outside-write and no-key tests.
-- Tests are written before the code for this spec, in the same session.
-- MEDIUM tier: show the owner the diff before committing.
+- All tests pass on POSIX; mode-check tests are skipped on Windows.
+- Every test cites REQ-022.
+- HIGH tier gate 1 and gate 2 apply.

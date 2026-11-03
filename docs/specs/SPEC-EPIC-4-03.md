@@ -1,62 +1,53 @@
-# SPEC-EPIC-4-03 — Summary shows owners and never exceeds 400 words
+# SPEC-EPIC-4-03 — `raid summary` — output constraints: ≤50 lines, plain English, valid markdown
 
-**Story:** EPIC-4-03 · **Covers:** REQ-033, REQ-038, NFR-009 · **Components:** COMP-08
-**Build order:** 25 of 25 · **Risk tier:** MEDIUM (The trimming rule is the hardest logic in the tool and rests on assumption A-11.) · **Depends on:** SPEC-EPIC-4-02
+**Story:** EPIC-4-03 · **Covers:** REQ-013 (≤50 lines), REQ-014, NFR-009 · **Components:** COMP-08
+**Build order:** 24 of 25 · **Risk tier:** MEDIUM (The line-count cap is the hardest logic; plain-English check is manual.) · **Depends on:** SPEC-EPIC-4-02
 
 ## Why
 
-As a client sponsor, I want every item to show who owns it in a summary that always fits one page on my phone, so that I can see who is doing what without scrolling or asking.
+As a client sponsor, I want the summary to always fit one page and use plain English, so that I can read it on my phone and forward it without editing.
 
-The sponsor reads the summary on a phone and wants one page with owners shown (NEED-05, NEED-03).
+REQ-013 (≤50 lines), REQ-014 (plain English, no unexplained acronyms), NFR-009 (NEED-14).
 
 ## Capabilities
 
-- `summary.py`: every item line ends with the owner, or "unowned".
-- Ranking inside a section: severity High, Medium, Low, then empty; within a severity, oldest created first.
-- Each section shows at most 5 items. If items are left out, the section ends with "N more items in the log".
-- After the cap, count the words in the whole text (split on white space). While over 400, drop the lowest-ranked shown item across all sections (lowest severity, then newest; between equals, from the section showing the most items) and add it to that section's N.
+- `summary.py`: after rendering all sections, count output lines. While `len(lines) > 50`, drop the lowest-ranked shown item across all sections (lowest severity, then newest raised_date; between equals, from the section currently showing the most items) and append "N more items in the log" to that section. Ranking within sections: severity (High, Medium, Low), then oldest raised_date first.
+- Each section shows at most 5 items before any line-count trimming; "N more items in the log" is appended when items are left out for either the cap or the line limit.
+- Item type names and status values are written in full ("Risk", "Open") — no bare abbreviations like "R-" or "H" as labels.
+- `cli.py`: the summary is written to stdout and to the `.md` file.
 
 ## Constraints
 
-- 400 words is a hard limit (DEC-09, NFR-009).
-- At most 5 per section, ranked by severity then age (DEC-09, REQ-038).
-- Titles are at most 80 characters, which bounds the worst case (REQ-041).
-- Age is oldest created first; drop order and word counting as stated (A-11).
-- Owner is shown on every item (REQ-033).
+- 50 lines is a hard limit (REQ-013, NFR-009).
+- No unexplained acronyms; full type names and status values in output (REQ-014).
+- Plain-English compliance is verified by Stage 6 manual read-through (REQ-014 note from Stage 1 review m-02).
 
 ## Non-goals
 
 - Shortening titles.
-- A configurable limit.
-- Judging plain English automatically.
+- A configurable line limit.
+- Automated plain-English checking.
 
 ## Success signal
 
-A summary rendered from the worst-case 40-item log is at most 400 words, and every section that omits items states exactly how many.
+A summary rendered from a 100-item log is ≤50 lines; a 3-item log shows all items with no "more items" line.
 
 ## Test plan
 
-The Criteria column gives the story's acceptance criterion numbers; CF-n is an item carried forward from the stage 3 review.
-
 | Test | Criteria | Checks |
 |---|---|---|
-| `test_owner_or_unowned_on_every_line` | 1 | "Priya Nair" and "unowned" shown. REQ-033. |
-| `test_cap_and_ranking` | 2 | 8 overdue: 2 High then 3 Medium, oldest first; "3 more items in the log". REQ-038. |
-| `test_five_items_no_more_line` | 3 | All 5 listed; no "more items" line. REQ-038. |
-| `test_worst_case_is_at_most_400_words` | 4 | 40 open items, 80-character titles, all qualifying: word count ≤ 400. NFR-009. |
-| `test_more_line_counts_are_exact` | 5 | For each section, N = qualifying − shown. REQ-038. |
-| `test_dropped_items_are_lowest_ranked` | 6 | No shown item ranks below an omitted item in the same section. REQ-038. |
-| `test_small_log_untrimmed` | 7 | 3 items: under 400 words, all shown, no "more items" line. NFR-009. |
-| `test_exactly_400_words_not_trimmed` | 4 | Edge: a text of exactly 400 words drops nothing. |
-| `test_empty_severity_ranks_last` | 2 | Edge: a hand-added item with no severity ranks below Low (SA-1). |
-| `MANUAL-plain-english-read` | 8 | At the stage 6 demo the delivery manager reads a generated summary and confirms it is plain English. NFR-009. |
+| `test_output_leq_50_lines_large_log` | 1 | 100-item log: `len(output.splitlines()) <= 50`. NFR-009. |
+| `test_no_truncation_small_log` | 4 | 3-item log: all items shown; no "more items" line; ≤50 lines. NFR-009. |
+| `test_more_line_counts_exact` | — | For each section that left out items, "N more items" where N = qualifying − shown. REQ-013. |
+| `test_full_type_names_in_output` | 2 | Output: "Risk" not "R-", "High" not "H", "Open" not "O". REQ-014. |
+| `test_valid_markdown_structure` | 3 | `##` section headers present; list items use `-`; no broken markdown. REQ-013. |
+| `test_dropped_items_are_lowest_ranked` | — | No shown item ranks lower than an omitted item in the same section. REQ-013. |
+| `MANUAL-plain-english-read` | — | At the Stage 6 demo, the delivery manager reads the generated summary and confirms plain English. REQ-014. |
 
-**Test data:** `worst_case_log()` test helper: 30 Risks and 10 Dependencies, each with an 80-character title, High, overdue, created this week, marked as needing a decision.
+**Test data:** `tests/helpers.py`: `make_log(n)` that creates n open Risk items with varied severity, raised_date, and due_date; today fixed at 2026-10-30.
 
 ## Definition of done
 
-- Every test in the test plan exists and passes under `pytest` on Python 3.13, with no Claude Code session and no network.
-- Every test names the REQ or NFR it checks, in its name or docstring (NFR-010).
-- The whole suite is still green, and the code uses nothing Python 3.12 lacks (DEC-14).
-- Tests are written before the code for this spec, in the same session.
+- Automated tests pass; the MANUAL check is recorded at Stage 6.
+- Every automated test cites its REQ/NFR.
 - MEDIUM tier: show the owner the diff before committing.

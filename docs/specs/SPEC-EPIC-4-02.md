@@ -1,55 +1,52 @@
-# SPEC-EPIC-4-02 — Summary shows top risks, what is blocked by whom, and decisions needed
+# SPEC-EPIC-4-02 — `raid summary` — overdue, unowned, and needs-decision sections
 
-**Story:** EPIC-4-02 · **Covers:** REQ-031, REQ-032, REQ-037 · **Components:** COMP-08
-**Build order:** 24 of 25 · **Risk tier:** LOW (Three more sections in the pure render function.) · **Depends on:** SPEC-EPIC-4-01, SPEC-EPIC-2-05, SPEC-EPIC-2-07
+**Story:** EPIC-4-02 · **Covers:** REQ-013 (remaining sections) · **Components:** COMP-08
+**Build order:** 23 of 25 · **Risk tier:** LOW (Additional sections in the pure render function; no new writes.) · **Depends on:** SPEC-EPIC-4-01, SPEC-EPIC-3-04
 
 ## Why
 
-As a client sponsor, I want the summary to show the biggest risks and what is waiting on whom, so that I know what could hurt the project and where it is stuck.
+As a client sponsor, I want the summary to show overdue items, unowned items, and things that need a decision, so that I know what needs action without reading the full log.
 
-The sponsor wants to know what could hurt the project, what is blocked and by whom, and what needs deciding (NEED-05).
+REQ-013 requires all five sections; this spec adds the three remaining ones (NEED-14, OQ-003 resolved).
 
 ## Capabilities
 
-- `summary.py`: Top risks = Risk items, not Closed, severity High.
-- Blocked and waiting on = Dependency items, not Closed; each line shows the title and the waiting-on party, or "waiting on: not recorded".
-- Decisions needed = items, not Closed, with the decision mark set.
+- `summary.py`: extend `render()` to fill the three remaining sections.
+- Overdue: items where `flagger.flags()` returns "overdue" for that item.
+- Unowned Items: items where `flagger.flags()` returns "unowned".
+- Needs a Decision: items with status Open or Mitigating that have at least one active flag (unowned, overdue, or stale) — the resolved definition of OQ-003.
+- Each item line shows ID, title, and severity in plain text (no acronyms: "High" not "H").
+- Empty sections print "None."
 
 ## Constraints
 
-- Severity scale is High, Medium, Low; "top" means High (DEC-18, REQ-031).
-- Section list is fixed (DEC-03).
-- Decisions needed is driven by the mark (A-9, REQ-037).
-- Closed items appear in none of these sections (A-4).
+- "Needs a Decision" = flagged items with Open/Mitigating status (OQ-003, epics.md).
+- Closed items appear in none of these sections.
+- Reuses `flagger.flags()` rather than duplicating the overdue rule (REQ-013, NFR).
 
 ## Non-goals
 
-- Sections for go-live threats or client actions (DEC-03).
-- Ranking and limits (SPEC-EPIC-4-03).
+- Owner and ≤50 lines constraint (SPEC-EPIC-4-03).
 
 ## Success signal
 
-With open risks R-001 High and R-002 Medium and closed R-003 High, Top risks lists R-001 only.
+Given D-001 (Open, overdue), R-002 (Open, unowned), and R-001 (Open, stale): overdue section shows D-001; unowned shows R-002; needs-decision shows D-001, R-002, and R-001. Given I-001 (Closed, overdue): it does not appear in any section.
 
 ## Test plan
 
-The Criteria column gives the story's acceptance criterion numbers; CF-n is an item carried forward from the stage 3 review.
-
 | Test | Criteria | Checks |
 |---|---|---|
-| `test_top_risks_high_and_open_only` | 1 | R-001 only. REQ-031. |
-| `test_dependency_shows_waiting_on` | 2 | Title and "Acme finance team" on one line. REQ-032. |
-| `test_closed_dependency_not_listed` | 3 | Not in the section. REQ-032. |
-| `test_decisions_needed_marked_and_open` | 4 | R-001 and I-001 only. REQ-037. |
-| `test_dependency_without_waiting_on` | 2 | Edge: prints "waiting on: not recorded". |
-| `test_high_issue_is_not_a_top_risk` | 1 | Edge: a High Issue is not under Top risks. |
+| `test_overdue_in_summary` | 1 | D-001 overdue: appears in "Overdue" section. REQ-013. |
+| `test_unowned_in_summary` | 2 | R-002 unowned: appears in "Unowned Items" section. REQ-013. |
+| `test_needs_decision_is_flagged_open` | 3 | R-001 (Open, stale): appears in "Needs a Decision". REQ-013. |
+| `test_closed_not_in_any_section` | 4 | I-001 (Closed, overdue): not in Overdue, not in Needs a Decision. REQ-013. |
+| `test_needs_decision_excludes_closed` | 4 | Closed flagged item: not in Needs a Decision. REQ-013. |
+| `test_empty_sections_say_none` | 5 | No overdue or unowned items: both sections say "None." REQ-013. |
 
-**Test data:** Logs built by the test.
+**Test data:** Logs built by tests; today fixed at 2026-10-29.
 
 ## Definition of done
 
-- Every test in the test plan exists and passes under `pytest` on Python 3.13, with no Claude Code session and no network.
-- Every test names the REQ or NFR it checks, in its name or docstring (NFR-010).
-- The whole suite is still green, and the code uses nothing Python 3.12 lacks (DEC-14).
-- Tests are written before the code for this spec, in the same session.
-- LOW tier: proceed to the next spec once the tests are green, then commit.
+- All tests pass; no Claude Code session, no network.
+- Every test cites REQ-013.
+- LOW tier: proceed once tests are green, then commit.

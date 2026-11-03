@@ -1,58 +1,55 @@
-# SPEC-EPIC-2-05 — Check note on assumptions, waiting-on party on dependencies
+# SPEC-EPIC-2-05 — `raid add` — manual item entry without pending.json
 
-**Story:** EPIC-2-05 · **Covers:** REQ-021, REQ-022 · **Components:** COMP-04, COMP-05, COMP-03
-**Build order:** 15 of 25 · **Risk tier:** MEDIUM (Adds a rule that can block an accept.) · **Depends on:** SPEC-EPIC-1-03, SPEC-EPIC-2-02, SPEC-EPIC-2-06
+**Story:** EPIC-2-05 · **Covers:** REQ-007 · **Components:** COMP-03, COMP-05
+**Build order:** 15 of 25 · **Risk tier:** MEDIUM (Creates items by a second route, with its own required fields.) · **Depends on:** SPEC-EPIC-1-01, SPEC-EPIC-2-02
 
 ## Why
 
-As a delivery manager, I want every assumption to say how we will check it and every dependency to say who we are waiting on, so that they do not sit in the log forever.
+As a delivery manager, I want to add an item directly when it did not come from notes, so that the log is complete even for verbally raised items.
 
-Assumptions "just sit there forever" without a way to check them, and a dependency must say who we are waiting on (NEED-09).
+REQ-007 requires `raid add` with the same validation and owner enforcement as `raid review` (NEED-01).
 
 ## Capabilities
 
-- `store.py`: Assumption items have a required `check_note` and an optional `validation_date`; Dependency items have an optional `waiting_on`.
-- `review.py`: when accepting an Assumption, ask "How will we check this?"; an empty answer cancels the accept and returns to the proposal's question. Then ask "Validation date (YYYY-MM-DD, Enter to skip)". When accepting a Dependency, ask "Who are we waiting on? (Enter to skip)".
-- `cli.py`: `raid update <ID> --check-note "..."`, `--validation-date <date>` and `--waiting-on "..."`; `raid show` prints them. A check note cannot be set to empty.
-- Setting a check note or validation date on a non-Assumption, or waiting-on on a non-Dependency, is refused.
+- `cli.py`: `raid add --type <type> --title "..." [--description "..."] [--owner "..."] [--severity <H/M/L>] [--due-date YYYY-MM-DD]`.
+- `store.py`: item is created with `source_excerpt: "manually added"`, `raised_date: today`, `last_updated: today`, `status: Open`, and a `created` history entry. Field validation from `rules.py` applies (REQ-001).
+- Owner enforcement: same as in review — if `--owner` is not given, the CLI prompts interactively. An empty answer repeats the prompt; if cancelled (empty Enter three times), the command exits 1 without writing.
+- No duplicate check is run (EPIC-1-04 notes).
+- The next available ID for the given type is assigned.
 
 ## Constraints
 
-- An Assumption cannot enter the log without a check note; the validation date is optional (DEC-21, REQ-021).
-- Each change adds one history entry (ADR-006, REQ-020).
-- These two fields are not in the `pending.json` contract; they are asked in review (ADR-004).
+- `source_excerpt` is always `"manually added"` (ASS-06, REQ-007).
+- Same field validation as review (REQ-007, REQ-001).
+- Owner required (REQ-006).
+- No duplicate check (EPIC-1-04, known limitation).
 
 ## Non-goals
 
-- Flagging assumptions whose validation date has passed.
-- Having extraction propose these fields.
+- Duplicate warnings on `raid add`.
+- Importing items in bulk.
+- type-specific field prompts on add (use `raid update` after adding).
 
 ## Success signal
 
-Accepting the CSV-export Assumption with the note "Confirm format with the ERP vendor" makes `raid show A-001` print that note; accepting it with no note is not possible.
+`raid add --type Risk --title "Key analyst on leave in November" --owner "Sean Murphy" --severity Medium` creates R-002 (if R-001 exists) with `source_excerpt: "manually added"` and status=Open.
 
 ## Test plan
 
-The Criteria column gives the story's acceptance criterion numbers; CF-n is an item carried forward from the stage 3 review.
-
 | Test | Criteria | Checks |
 |---|---|---|
-| `test_accept_assumption_with_check_note` | 1 | `show A-001` prints the note. REQ-021. |
-| `test_accept_dependency_with_waiting_on` | 2 | `show D-001` prints "Acme finance team". REQ-022. |
-| `test_update_check_note` | 3 | New note stored; one history entry. REQ-021. |
-| `test_check_note_on_risk_refused` | 3 | Failure path: `--check-note` on R-001 refused; log unchanged. |
-| `test_assumption_without_check_note_not_accepted` | 4 | Empty answer: not accepted, still pending, log unchanged. DEC-21. |
-| `test_validation_date_optional` | 5 | With 2026-10-20: `show A-001` prints it. Skipped: accepted with no validation date. DEC-21. |
-| `test_invalid_validation_date_asked_again` | 5 | Edge: `2026-13-40` refused with the format and asked again. |
-| `test_check_note_cannot_be_cleared` | 3 | Failure path: `--check-note ""` on A-001 refused; note unchanged. |
-| `test_waiting_on_on_assumption_refused` | 2 | Failure path: `--waiting-on` on A-001 refused. |
+| `test_add_creates_next_id` | 1 | R-002 with the title, status=Open, raised_date=today. REQ-007. |
+| `test_add_source_excerpt_is_manually_added` | 3 | `raid show R-002`: source_excerpt exactly "manually added". REQ-007. |
+| `test_add_assigns_correct_type_id` | 4 | `--type Dependency`: D-001 (no Dependencies exist yet). REQ-004. |
+| `test_add_without_owner_prompts` | 2 | No `--owner`: prompt shown; after "Lena Chen", item created with that owner. REQ-006. |
+| `test_add_empty_owner_prompt_repeats` | 2 | Empty Enter: prompt repeats. REQ-006. |
+| `test_add_no_type_refused` | — | Omitting `--type`: exit 1; log unchanged. REQ-007. |
+| `test_add_no_duplicate_check` | — | Add with same title as existing item: accepted without duplicate warning. EPIC-1-04. |
 
-**Test data:** `assumption_and_dependency.json`: the CSV-export Assumption and the year-end-close Dependency from the sample notes.
+**Test data:** A log with R-001 "Cloud security review may delay cutover"; today 2026-10-30.
 
 ## Definition of done
 
-- Every test in the test plan exists and passes under `pytest` on Python 3.13, with no Claude Code session and no network.
-- Every test names the REQ or NFR it checks, in its name or docstring (NFR-010).
-- The whole suite is still green, and the code uses nothing Python 3.12 lacks (DEC-14).
-- Tests are written before the code for this spec, in the same session.
+- All tests pass; no Claude Code session, no network.
+- Every test cites its REQ.
 - MEDIUM tier: show the owner the diff before committing.

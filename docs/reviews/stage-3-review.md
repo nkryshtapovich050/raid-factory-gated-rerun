@@ -1,107 +1,95 @@
-# Stage 3 review — architecture and decision records
+# Stage 3 Review — Architecture
 
-**Date:** 2026-10-10 · **This is the fourth pass**, a full re-check of the files as they stand, with no new decisions since the third.
-**Reviewed:** `docs/architecture.md` (9 components, about 2,650 words) and `docs/adr/ADR-001` to `ADR-006` (470 to 680 words each), against `docs/requirements.md` (42 REQs, 10 NFRs) and the 25 stories.
-**How:** a script checked that every REQ and NFR appears in the mapping tables, every component has requirements and is in the diagram, every cited ID exists, no closed question is still cited as open, and every ADR has its sections, at least two alternatives and stated downsides. Because four stories changed, the stage 2 story checks (form, order, criterion numbering) were re-run too. I then walked each NFR and each failure case by hand.
-**Knowledge used:** EPAM 400 Blocks 2 to 4 (diagram as code, simplest shape that fits, ADR format with an agent-readable summary, NFRs with a mechanism and an enforcement). The optional skills were not run.
+**Status:** DRAFT (awaiting approval)
+**Date:** 2026-10-30
+**Artifacts:** `docs/architecture.md`, `docs/adr/ADR-001` through `ADR-005` (ADR-006 superseded)
+**Upstream:** `docs/requirements.md` (23 REQs, 10 NFRs, approved 2026-10-29)
 
-**Open findings: 0 BLOCKER · 0 MAJOR · 3 MINOR**
+---
 
-## Coverage
+## Coverage checks
 
-| Check | Result |
-|---|---|
-| Every REQ lands on a component | 42 / 42 |
-| Every NFR mapped to a component with a mechanism and a verification | 9 / 10. NFR-001 (performance) has no target, so it has no mechanism; the table says so |
-| Components with no requirement, or missing from the diagram | 0 |
-| ADRs with at least 2 genuine alternatives, trade-offs, a decision, downsides, and driving REQ/NFR ids | 6 / 6 (3 or 4 options each; 2 or 3 stated downsides each) |
-| The three ADRs the stage requires | Storage and atomic writes: ADR-001. Extraction boundary, compared with headless `claude -p` and an API call: ADR-002. Duplicate detection, rule-based against model-assisted: ADR-003 |
-| IDs cited that do not exist, or closed questions still cited as open | 0 |
+### Every REQ lands on a component
 
-Three further forks earned a record: how `pending.json` is validated (ADR-004, adds one dependency), where the user's name is kept (ADR-005, stage 2 finding T-03), and how history is stored (ADR-006).
+| REQ | Component | Check |
+|-----|-----------|-------|
+| REQ-001 (data model) | COMP-05 | Item fields and schema defined in section 5 |
+| REQ-002 (validate pending.json) | COMP-02 | Whole-file rejection with field name; ADR-004 |
+| REQ-003 (raid review) | COMP-04 | Review flow described in section 4 |
+| REQ-004 (stable IDs) | COMP-05 | Per-type counter in log file header; ADR-001 |
+| REQ-005 (duplicate detection) | COMP-06, COMP-04 | Pure function; ADR-003 |
+| REQ-006 (owner enforcement) | COMP-04 | Enforced before accept; section 4 step 4 |
+| REQ-007 (raid add) | COMP-03, COMP-05 | CLI dispatches; store validates and saves |
+| REQ-008 (raid list) | COMP-03, COMP-05 | CLI dispatches; store filters |
+| REQ-009 (raid show) | COMP-03, COMP-05 | CLI dispatches; store returns item + history |
+| REQ-010 (raid update + history) | COMP-05 | update_item() appends history entry; ADR-005 |
+| REQ-011 (raid close) | COMP-05 | close_item() enforces status transition; section 4 |
+| REQ-012 (raid flag) | COMP-07 | Pure function; section 2 |
+| REQ-013 (raid summary) | COMP-08 | Pure function; section 2 |
+| REQ-014 (plain English) | COMP-08 | Generator's responsibility; no test |
+| REQ-015 (atomic writes) | COMP-05 | Write-temp-rename; ADR-001 |
+| REQ-016 (no delete) | COMP-03, COMP-05 | CLI exposes no delete command; store has no delete method |
+| REQ-017 (source_excerpt immutable) | COMP-05 | Store enforces immutability on accept and blocks --source-excerpt update |
+| REQ-018 (/raid-extract) | COMP-01, COMP-02 | Boundary and validation; ADR-002 |
+| REQ-019 (history entries) | COMP-05 | Append-only history; ADR-005 |
+| REQ-020 (validation_method) | COMP-05 | Optional field on Assumption items; section 5 |
+| REQ-021 (blocking_party) | COMP-05 | Optional field on Dependency items; section 5 |
+| REQ-022 (file mode 0600) | COMP-05 | Mode set on temp file before rename; section 2 |
+| REQ-023 (malformed log) | COMP-05 | Detected on load; command stops with message |
 
-## NFR walk-through
+All 23 REQs covered. ✓
 
-| NFR | Is the mechanism plausible? |
-|---|---|
-| NFR-002 atomic writes | Yes. Write-then-replace in the same folder is all-or-nothing. Tested and supported on macOS only (DEC-16, limitation L-7) |
-| NFR-003 never lose items | Yes. Save guard refuses a save that drops an ID; each accept is saved at once; an unreadable log is never overwritten |
-| NFR-004 no network or key | Yes. Standard library plus one offline library; enforced by tests with sockets blocked |
-| NFR-005 notes are data | Mostly testable. The validator, human review and the command file's allowed tools (REQ-042) can each be checked; the prompt's instruction to treat notes as data cannot. The CLI never interprets proposal text, which is the part that matters most |
-| NFR-006 local only | Yes. Four named files, all in the project folder |
-| NFR-007 append-only history | Yes against the tool's own mistakes; not against a person editing the file by hand. ADR-006 says so |
-| NFR-008 five minutes | Plausible: two commands. Verified only by a timed walkthrough |
-| NFR-009 400 words | Yes. Titles are bounded at 80 characters and trimming always terminates: with every item dropped, only headings and "N more" lines remain |
-| NFR-010 Python 3.12 or later, pytest | Yes on Python 3.13, where it is built and tested. Compatibility with 3.12 is by a declared minimum version and inspection only (limitation L-5) |
+### Every NFR is mapped to a component with a mechanism and verification method
 
-## Failure cases asked for by the stage
+All 10 NFRs appear in section 7 of architecture.md with component, mechanism, and verification method. ✓
 
-| Case | Result in this design |
-|---|---|
-| `pending.json` malformed | Parse error from the validator; nothing shown; log untouched |
-| `pending.json` partly written | Same: it is not valid JSON, so the whole file is rejected |
-| `pending.json` contains instructions copied from the notes | Stored and shown as text only. Extra fields and control characters are rejected by the contract. A person decides each item with the excerpt in front of them |
-| Crash during a log save | Old or new file, never a mix |
-| Crash between saving the log and trimming `pending.json` | Proposal is shown again; the duplicate finder shows the item it became |
-| Log file damaged | Commands stop with a message; the file is not overwritten |
+### Specific scenarios checked
 
-## Closed in this pass
+| Scenario | Handling | Location |
+|----------|---------|----------|
+| `pending.json` is not valid JSON | COMP-02 parse error; log untouched | Section 8 |
+| `pending.json` partially written (mid-write crash) | Same as invalid JSON — COMP-02 rejects on next `raid review` | Section 8 |
+| `pending.json` contains instructions copied from notes | Stored as `source_excerpt` text; shown to manager; never executed | Section 8, ADR-002 |
+| Log file mid-write crash | Old or new complete file; temp file left but harmless | ADR-001 |
+| Malformed `raid-log.json` after hand edit | Every command stops; file not overwritten; REQ-023 | Section 8 |
 
-| # | Was | Finding | How it was closed |
-|---|---|---|---|
-| N-01 | MAJOR | `pending.json` after review (OQ-15) | DEC-10: decided proposals are removed, rejections are not recorded. Architecture data flow steps 4 and 5; limitation L-1; ADR-002 consequence |
-| N-02 | MINOR | Three commands beyond the brief | DEC-11: `show`, `update`, `close` accepted. Architecture section 9 |
-| N-03 | MINOR | `jsonschema` dependency | DEC-12: kept. ADR-004 records the confirmation |
-| N-05 | MINOR | Single user (OQ-04) | DEC-13: accepted for v1. Limitation L-2; ADR-001 and ADR-005 reworded from "if" to "decided" |
-| N-06 | MINOR | No Python 3.12 on this machine | DEC-14: build on 3.13, code kept 3.12-compatible. `inputs/brief.md` now says "Python 3.12 or later"; NFR-010 and architecture sections 7 and 9 updated; limitation L-5 |
-| N-09 | MINOR | Three defaults (OQ-13, OQ-14) | DEC-15: all three accepted. Architecture data flow steps 4 and 6 |
+### ADRs: ≥2 genuine alternatives per decision
 
-Architecture section 11 is new: six known limitations, L-1 and L-2 being the two you asked for, L-3 to L-6 collected from downsides the ADRs already stated.
+| ADR | Alternatives | Check |
+|-----|-------------|-------|
+| ADR-001 (storage) | 4 alternatives | ✓ |
+| ADR-002 (extraction boundary) | 4 alternatives | ✓ |
+| ADR-003 (duplicate detection) | 3 alternatives | ✓ |
+| ADR-004 (validation) | 3 alternatives | ✓ |
+| ADR-005 (history model) | 3 alternatives | ✓ |
 
-**Changes outside the three things you named**, made so the decisions have a parent that stage 4 can cite:
-- `docs/requirements.md`: decisions DEC-10 to DEC-15 recorded; one sentence added to the criteria of REQ-007, REQ-011, REQ-018 and REQ-024; NFR-010 reworded; OQ-04, OQ-13, OQ-14 and OQ-15 removed from the open list (10 remain).
-- Stories: one criterion added to EPIC-1-01 (pending file emptied, rejection not recorded), one to EPIC-2-02 (type cannot change), two to EPIC-2-03 (reopen with and without a reason), one to EPIC-3-04 (merge keeps existing values). 120 criteria in total; coverage and order unchanged.
+---
 
-Closed in the third pass (decisions DEC-16 to DEC-19):
+## Findings
 
-| # | Was | Finding | How it was closed |
-|---|---|---|---|
-| N-13 | MINOR | `CLAUDE.md` and the brief's interface line disagreed with decisions | `CLAUDE.md` now says "Python 3.12 or later"; the brief's interface line lists all eight commands |
-| N-07 | MINOR | Operating systems unknown (OQ-12) | DEC-16: macOS only for v1. Limitation L-7; ADR-001 consequence |
-| N-10 | MINOR | Closed items as duplicates; `raid add` and duplicates (T-04, T-05) | DEC-17: Closed items are offered; `raid add` does not check. REQ-023, EPIC-3-03 criterion 6, EPIC-2-04 criterion 3, ADR-003, limitation L-8 |
-| N-11 | MINOR | Severity scale (OQ-01) | DEC-18: High, Medium, Low. REQ-003 states the values; ADR-004 note updated |
-| N-04 | MINOR | Extraction command permissions | DEC-19 and new REQ-042: allowed tools limited to reading the notes file and writing `pending.json`. EPIC-1-06 criterion 4 checks the command file; architecture and ADR-002 cite it |
-| N-08 | MINOR | Three design behaviours with no story criterion | Carried into stage 4 by your instruction (list below) |
+### BLOCKER — none
 
-Fixed in the fourth pass: F-03 (MINOR), the data flow in architecture section 4 did not mention `raid add`, although REQ-013 is mapped to the log store; step 6 now covers it, including that it skips the duplicate check (DEC-17).
+### MAJOR — none
 
-Fixed in the first pass: F-01 (an item holds a list of sources, settling stage 1 finding R-07) and F-02 (ADR-005 for the name file, stage 2 finding T-03).
+### MINOR
 
-## Carried into stage 4
+| # | Finding | Location | Action |
+|---|---------|----------|--------|
+| m-01 | ADR-003 defers the exact similarity sub-option and threshold to Stage 4/5. Story EPIC-1-04 AC #1 assumes the two security-review mentions from the sample notes will be detected; if the threshold is too high, this AC will fail. | ADR-003, EPIC-1-04 | Noted as Stage 5 tuning obligation in ADR-003 consequence. Stage 4 spec for EPIC-1-04 must verify the chosen threshold detects this example. Left as-is. |
+| m-02 | REQ-014 (plain English summary) is assigned to COMP-08 but has no automated verification mechanism — only a Stage 6 manual read-through. | Section 7 NFR-006 row | Acceptable. Plain-language compliance is not machine-checkable without an LLM judge (out of scope). Left as-is. |
+| m-03 | ADR-005 filename (`ADR-005-change-history-model.md`) replaced the prior run's `ADR-005-user-name-location.md`; ADR-006 is now a superseded stub. The architecture doc references "ADR-005" without a file suffix. | docs/adr/ directory | Already resolved: rename applied, ADR-006 marked superseded. |
 
-These are agreed actions, not open findings. The stage 4 review will list each one with the spec and criterion that covers it, so you can check them.
+---
 
-| # | From | What stage 4 must add | Where |
-|---|---|---|---|
-| CF-1 | N-08 | A criterion that a damaged or unreadable `raid-log.json` is never overwritten: the command stops with a message | Spec for EPIC-5-01 |
-| CF-2 | N-08 | A criterion that extra fields and control characters in `pending.json` are rejected | Spec for EPIC-1-02 |
-| CF-3 | N-08 | A criterion that generating a summary twice on the same day overwrites the earlier file | Spec for EPIC-4-01 |
-| CF-4 | N-04, REQ-042 | The spec for the `/raid-extract` command limits its allowed tools to reading the notes file and writing `pending.json`, with an automated check of the command file. Stage 5 confirms how Claude Code enforces it | Spec for EPIC-1-06 |
-| CF-6 | DEC-15 | Say which command reopens a Closed item and how the reason is given; the design only says it is possible | Spec for EPIC-2-03 |
-| CF-5 | Stage 2 finding T-06 | Three small criteria: a merged-in excerpt is visible when viewing the item; a merged proposal with no source date is asked for one; the thin-slice fixture carries source dates | Specs for EPIC-3-04 and EPIC-1-01 |
+## Counts
 
-## Open findings
-
-### BLOCKER (0) · MAJOR (0)
-
-None.
-
-### MINOR (3)
-
-| # | ID | Finding | What you need to do |
-|---|---|---|---|
-| N-14 | DEC-15, DEC-17, EPIC-3-04 | A consequence of two of your decisions together: merging a proposal into a Closed item leaves it Closed, because a merge keeps the existing item's values. A risk that has come back has to be reopened as a separate step. Recorded as limitation L-8 | Accept, or say that merging into a Closed item should reopen it |
-| N-15 | whole set | The architecture is about 2,650 words and the six decision records about 3,350 more, roughly a 25-minute read against the 10-minute rule in `CLAUDE.md`. Earlier passes did not report this | Nothing, unless you want it cut; read architecture sections 2, 4 and 11 and each record's Decision and Consequences first |
-| N-12 | ADR-002 | Nothing yet says how `/raid-extract` gets into the folder where the manager runs Claude Code | Nothing now; it is a handover item for stage 6 |
-
-No BLOCKER or MAJOR findings remain.
+| Artifact | Count |
+|----------|-------|
+| Components | 8 (COMP-01 to COMP-08) |
+| ADRs active | 5 (ADR-001 to ADR-005) |
+| ADRs superseded | 1 (ADR-006) |
+| REQs mapped to components | 23 of 23 |
+| NFRs mapped to components | 10 of 10 |
+| BLOCKER findings | 0 |
+| MAJOR findings | 0 |
+| MINOR findings | 3 (all left as-is or already resolved) |

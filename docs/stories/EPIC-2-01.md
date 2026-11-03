@@ -1,17 +1,28 @@
-# EPIC-2-01 — List only my items
+# EPIC-2-01 — `raid list` with type / owner / status / severity filters
 
-**Epic:** EPIC-2 Log management · **Covers:** REQ-015 · **Size:** S · **Build order:** 13 of 25
-**Depends on:** EPIC-1-01 · **Open questions:** none
+**Epic:** EPIC-2 Log Management · **Covers:** REQ-008 · **Size:** S · **Build order:** 7 of 25
+**Depends on:** EPIC-1-01
 
-**Story:** As a project manager, I want to see only the items assigned to me, so that I can find what I need to update quickly.
+**Story:** As a project manager, I want to see only the items assigned to me without scanning the full log, so that I can find what needs updating quickly.
 
 ## Acceptance criteria
 
-1. Given a log with 5 items of which 2 have owner "Priya Nair", when I list items for owner "Priya Nair", then exactly those 2 are shown.
-2. Given the same log, when I list items for owner "priya nair", then the same 2 are shown.
-3. Given the same log, when I list items for owner "Priya", then no items are shown.
-4. Given the same log, when I list items for owner "Lena", then no items are shown, a message says none were found, and the exit code is zero.
+1. Given a log with R-001 (Risk, Open, owner="Sean Murphy", severity=High), A-001 (Assumption, Open, owner="Priya Nair", severity=Medium), and I-001 (Issue, Mitigating, owner="Priya Nair", severity=Medium), when `raid list` is run, then all three rows appear (all non-Closed by default).
+
+2. Given the same log, when `raid list --type Risk` is run, then only R-001 appears.
+
+3. Given the same log, when `raid list --owner "Priya Nair"` is run, then A-001 and I-001 appear; R-001 does not.
+
+4. Given the same log, when `raid list --owner "priya nair"` (all lower-case) is run, then A-001 and I-001 still appear (case-insensitive match).
+
+5. Given the same log, when `raid list --status Mitigating` is run, then only I-001 appears.
+
+6. Given the same log, when `raid list --severity High` is run, then only R-001 appears.
+
+7. Given R-001 is later closed, when `raid list` is run (no filters), then R-001 does not appear.
+
+8. Given an empty log, when `raid list` is run, then the command exits with code 0 and a message states there are no items.
 
 ## Notes
 
-Exact match ignoring case, by decision DEC-07. Consequence to be aware of: the sample notes use first names, so an item extracted with owner "Priya" is not found by a search for "Priya Nair" unless the owner is corrected in review.
+Owner filter is exact match, case-insensitive (OQ-007 resolved in epics.md). Closed items are excluded from the default view; `--status Closed` shows them.

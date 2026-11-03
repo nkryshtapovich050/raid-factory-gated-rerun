@@ -1,17 +1,22 @@
-# EPIC-5-02 — Every change to an item is recorded in an append-only history
+# EPIC-5-02 — History immutability and log integrity
 
-**Epic:** EPIC-5 Data safety and audit · **Covers:** REQ-020, NFR-007 · **Size:** M · **Build order:** 5 of 25
-**Depends on:** EPIC-1-01, EPIC-5-01, EPIC-5-05 · **Open questions:** none
+**Epic:** EPIC-5 Data Safety & Reliability · **Covers:** REQ-019, NFR-005, NFR-010 · **Size:** S · **Build order:** 10 of 25
+**Depends on:** EPIC-2-03
 
-**Story:** As a project manager, I want each item to carry a record of when it was created and every change since, so that the client's PMO can audit the log.
+**Story:** As a project manager, I want history entries to be append-only and item IDs to be unique and never reused, so that the audit trail is tamper-evident and items cannot be confused.
 
 ## Acceptance criteria
 
-1. Given the stored name "Sean Murphy" and a proposal accepted as R-001, then R-001's history has one entry recording its creation with a timestamp and the name "Sean Murphy".
-2. Given R-001 with an empty owner, when the owner is set to "Priya Nair", then its history has two entries and the second shows field `owner`, old value empty, new value "Priya Nair", a timestamp and the name "Sean Murphy".
-3. Given R-001 with two history entries, when any CLI command built so far runs, then those two entries are byte-identical afterwards.
-4. Given R-001, when an update is refused (for example an invalid value), then no history entry is added.
+1. Given R-001 with two history entries (field=status, field=severity), when any read command (`raid list`, `raid show`, `raid flag`, `raid summary`) runs, then those two entries are byte-identical afterwards; no command removes or modifies existing history.
+
+2. Given a log with items R-001 and R-002, when a third Risk is accepted via `raid review`, then it receives R-003; its ID equals no existing ID in the log.
+
+3. Given R-001 and R-002 exist, R-002 is then closed, and a new Risk is accepted, then it receives R-003 — not R-002 (IDs are not recycled after closure).
+
+4. Given R-001 with one history entry, when `raid update R-001` is refused (e.g. attempting to set `status: Closed`), then the history still contains exactly that one entry and has not grown.
+
+5. Given a sequence of `raid review`, `raid update`, and `raid close` operations, when the item count in `raid-log.json` is checked after each write, then it is monotonically non-decreasing (items are never removed).
 
 ## Notes
 
-The name comes from EPIC-5-05 (decision DEC-02); it is unauthenticated. This story provides the 'created' and 'last changed' dates that EPIC-3-02 and EPIC-4-01 use.
+NFR-010 (ID uniqueness and monotonic count) and NFR-005 (every modifying command appends history; source_excerpt immutable) are both verified here. Each test cites its REQ or NFR ID.

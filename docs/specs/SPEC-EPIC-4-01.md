@@ -1,67 +1,57 @@
-# SPEC-EPIC-4-01 — Generate the weekly summary with new and overdue items
+# SPEC-EPIC-4-01 — `raid summary` — top risks by severity and new-this-week section
 
-**Story:** EPIC-4-01 · **Covers:** REQ-028, REQ-029, REQ-030 · **Components:** COMP-08, COMP-03, COMP-07
-**Build order:** 23 of 25 · **Risk tier:** MEDIUM (A new file is written to the project folder.) · **Depends on:** SPEC-EPIC-3-01, SPEC-EPIC-5-02
+**Story:** EPIC-4-01 · **Covers:** REQ-013 (top risks, new items) · **Components:** COMP-08, COMP-03
+**Build order:** 22 of 25 · **Risk tier:** MEDIUM (A new file is written to the project folder.) · **Depends on:** SPEC-EPIC-3-01, SPEC-EPIC-2-04
 
 ## Why
 
-As a delivery manager, I want one command to write this week's RAID summary, so that Friday's update takes minutes instead of 45.
+As a delivery manager, I want one command to generate a summary with top risks and items raised this week, so that Friday's update takes minutes instead of 45.
 
-The Friday summary takes 45 minutes by hand (NEED-05).
+REQ-013 requires `raid summary` to produce markdown with five sections; this spec delivers two of them (NEED-06).
 
 ## Capabilities
 
-- `src/raid/summary.py`: `render(items, today)` returns markdown text. Pure function.
-- A title line with the date, then the sections in this order: Top risks, New this week, Overdue, Decisions needed, Blocked and waiting on. This spec fills New this week and Overdue; the others print "None" until SPEC-EPIC-4-02.
-- New this week: items created in the 7 days up to and including today. Overdue: the items `flags.py` marks overdue.
-- An empty section prints "None". An empty log gives a file that says there are no items.
-- `cli.py`: `raid summary` writes `raid-summary-YYYY-MM-DD.md` in the project folder and prints its name. Running it again the same day replaces that file.
-- Each item line shows ID, title and severity. Source excerpts are not included.
+- `src/raid/summary.py`: `render(items, today)` → markdown string. Pure function.
+- Sections in order: `## Top Risks`, `## New This Week`, `## Overdue`, `## Unowned Items`, `## Needs a Decision`. This spec fills Top Risks and New This Week; the others print "None." until SPEC-EPIC-4-02.
+- Top Risks: non-Closed Risk items sorted by severity (High, Medium, Low), then by raised_date oldest-first within each severity.
+- New This Week: items with `raised_date >= today - 6 days` (last 7 days including today) and status not Closed.
+- `cli.py`: `raid summary` writes `raid-summary-YYYY-MM-DD.md` in the project folder and prints the filename. Running it again on the same day replaces the file. The log is not modified.
 
 ## Constraints
 
-- Five sections fixed by decision (DEC-03).
-- Overdue uses the flagger's rule, not a second copy (REQ-030).
-- "This week" is 7 days including today (A-5).
-- Markdown only (DEC-21).
-- No source excerpts in the summary (DEC-21).
-- The summary never changes the log (REQ-028, ADR-001).
-- The file is written in the project folder (NFR-006).
+- Five fixed section headers (REQ-013).
+- "This week" = last 7 calendar days including today (ASS-02, EPIC-4-01 story).
+- Top Risks = Risk type only, non-Closed (REQ-013).
+- `raid summary` never modifies the log (ADR-001).
+- No source excerpts in the summary.
 
 ## Non-goals
 
-- PDF output (DEC-21).
-- Sending the summary (brief, non-goals).
-- Top risks, dependencies, decisions (SPEC-EPIC-4-02).
-- Owners and the word limit (SPEC-EPIC-4-03).
+- Overdue, unowned, and needs-decision sections (SPEC-EPIC-4-02).
+- ≤50 lines constraint (SPEC-EPIC-4-03).
+- PDF output.
 
 ## Success signal
 
-On 2026-10-10, `raid summary` writes `raid-summary-2026-10-10.md` with an item created 2026-10-05 under New this week and not one created 2026-10-02, and the log is byte-identical.
+On 2026-10-14, a log with R-001 (High, raised 2026-10-07) and R-002 (Medium, raised 2026-10-07): "Top Risks" lists R-001 before R-002; both appear under "New This Week"; the log is unchanged.
 
 ## Test plan
 
-The Criteria column gives the story's acceptance criterion numbers; CF-n is an item carried forward from the stage 3 review.
-
 | Test | Criteria | Checks |
 |---|---|---|
-| `test_summary_writes_one_file` | 1 | One `.md` file in the folder; log byte-identical. REQ-028. |
-| `test_new_this_week_boundary` | 2 | Created 10-05 listed; 10-02 not. REQ-029. |
-| `test_new_this_week_day_seven` | 2 | Edge: created 10-04 (7 days including today) listed; 10-03 not. A-5. |
-| `test_overdue_matches_flagger` | 3 | Due 10-09 listed; due 10-10 not; equals `flags()` output. REQ-030. |
-| `test_empty_sections_say_none` | 4 | Each section present with "None". REQ-028. |
-| `test_empty_log_summary` | 5 | File written, says there are no items. REQ-028. |
-| `test_same_day_summary_overwrites` | CF-3 | Second run the same day: still one file, with the newer content. |
-| `test_summary_has_no_excerpts` | 1 | No source excerpt text appears in the file. DEC-21. |
-| `test_closed_items_not_in_new_or_overdue` | 3 | Edge: a Closed item created this week and past due appears in neither. |
+| `test_top_risks_high_before_medium` | 1 | R-001 (High) before R-002 (Medium) in Top Risks. REQ-013. |
+| `test_assumption_not_in_top_risks` | 1 | A-001 (High Assumption) not in Top Risks. REQ-013. |
+| `test_closed_risk_not_in_top_risks` | AC-1 | Closed R-003 (High) not in Top Risks. REQ-013. |
+| `test_new_this_week_boundary` | 2 | raised_date=2026-10-07 listed on 2026-10-14 (7 days); 2026-10-06 not listed (8 days). REQ-013. |
+| `test_new_this_week_includes_today` | — | raised_date=today: listed under New This Week. REQ-013. |
+| `test_summary_writes_file` | 4 | `raid-summary-2026-10-14.md` written; log byte-identical. REQ-013. |
+| `test_summary_replaces_same_day` | — | Second run same day: still one file with newer content. REQ-013. |
+| `test_empty_sections_say_none` | 3 | No new items: "New This Week" section says "None." REQ-013. |
 
-**Test data:** Logs built by the test; today 2026-10-10.
+**Test data:** Logs built by tests; today fixed at 2026-10-14.
 
 ## Definition of done
 
-- Every test in the test plan exists and passes under `pytest` on Python 3.13, with no Claude Code session and no network.
-- Every test names the REQ or NFR it checks, in its name or docstring (NFR-010).
-- The whole suite is still green, and the code uses nothing Python 3.12 lacks (DEC-14).
-- The outside-write test from SPEC-EPIC-5-04 now includes `raid summary`.
-- Tests are written before the code for this spec, in the same session.
+- All tests pass; no Claude Code session, no network.
+- Every test cites its REQ.
 - MEDIUM tier: show the owner the diff before committing.

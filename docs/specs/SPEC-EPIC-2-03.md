@@ -1,62 +1,57 @@
-# SPEC-EPIC-2-03 — Status, and closing an item with a reason
+# SPEC-EPIC-2-03 — `raid update` — edit fields and append history
 
-**Story:** EPIC-2-03 · **Covers:** REQ-016, REQ-017, REQ-018 · **Components:** COMP-03, COMP-05
-**Build order:** 14 of 25 · **Risk tier:** MEDIUM (The rule that makes "closed" trustworthy.) · **Depends on:** SPEC-EPIC-2-02, SPEC-EPIC-2-06
+**Story:** EPIC-2-03 · **Covers:** REQ-010, REQ-019 · **Components:** COMP-03, COMP-05
+**Build order:** 9 of 25 · **Risk tier:** MEDIUM (Writes to the log through the update path; introduces history appending.) · **Depends on:** SPEC-EPIC-2-01, SPEC-EPIC-2-02
 
 ## Why
 
-As a project manager, I want each item to have a status and to give a reason when I close it, so that 'closed' in the log can be trusted.
+As a project manager, I want to update any field of an existing item and have every change recorded automatically, so that the log is current and the audit trail is complete.
 
-"If your tool says something is closed and it isn't, that's worse than no tool" (NEED-15). Closing must be deliberate and explained (NEED-12).
+REQ-010 requires `raid update` to modify fields and append history entries (NEED-12, NEED-13).
 
 ## Capabilities
 
-- `cli.py`: `raid update <ID> --status Open|Mitigating` and `raid close <ID> --reason "..."`.
-- `store.py`: closing sets status Closed, closed date = today, and stores the reason; one history entry records it.
-- `raid update <ID> --status Closed` is refused with a pointer to `raid close`.
-- Reopening: `raid update <ID> --status Open --reason "..."` on a Closed item. Without `--reason` it is refused. The history entry records the reopening and the reason; the earlier closed date and reason stay in the history.
-- `rules.py`: status is one of Open, Mitigating, Closed.
+- `cli.py`: `raid update <ID> [--title] [--description] [--owner] [--severity] [--due-date]`. Multiple flags allowed.
+- `store.py`: `update_item(id, changes)` — validates each changed value against field rules, then for each valid change appends one history entry `{field, old_value, new_value, changed_at}` and updates the field. If any change is invalid, nothing is applied and no history entry is added.
+- Updates to `source_excerpt` are refused (REQ-017, SPEC-EPIC-1-03).
+- `--status Closed` is refused with "use `raid close`" (REQ-011).
+- Updating a Closed item is refused with "item is Closed; use `raid close` to reopen... wait, there is no reopen in v1; this item cannot be updated while Closed".
+- `last_updated` is set to today on every successful update.
 
 ## Constraints
 
-- Three statuses, new items Open (REQ-017).
-- Closing needs a reason and records the date (REQ-018).
-- A Closed item can be reopened only with a reason (DEC-15).
-- The same three statuses apply to all four types (DEC-21).
-- Closed items stay in the log (REQ-019, ADR-001).
+- Each successful field change appends exactly one history entry (REQ-019, ADR-005).
+- A refused change appends no entry (ADR-005).
+- A Closed item cannot be updated (REQ-011).
+- Source excerpt is immutable (REQ-017, SPEC-EPIC-1-03).
 
 ## Non-goals
 
-- Deleting items (SPEC-EPIC-5-03).
-- Type-specific statuses.
+- Status lifecycle and closing (SPEC-EPIC-2-04).
+- Type-specific fields validation_method and blocking_party (SPEC-EPIC-1-06).
+- Bulk updates.
 
 ## Success signal
 
-`raid close I-001 --reason "Test environment restored by infra"` on 2026-10-10 makes `raid show I-001` print Closed, 2026-10-10 and the reason; closing without a reason is refused.
+`raid update R-001 --status Mitigating` changes status, sets `last_updated` to today, and appends a history entry with old_value=Open, new_value=Mitigating.
 
 ## Test plan
 
-The Criteria column gives the story's acceptance criterion numbers; CF-n is an item carried forward from the stage 3 review.
-
 | Test | Criteria | Checks |
 |---|---|---|
-| `test_new_item_is_open` | 1 | Status Open after accept. REQ-017. |
-| `test_update_status_mitigating` | 2 | List shows Mitigating; one entry Open → Mitigating. REQ-016. |
-| `test_bad_status_refused` | 3 | `Done` refused listing the three values. REQ-017. |
-| `test_close_without_reason_refused` | 4 | Status still Open. REQ-018. |
-| `test_close_with_reason` | 5 | Closed, closed date 2026-10-10, reason shown by `show`. REQ-018. |
-| `test_reopen_without_reason_refused` | 6 | Status still Closed. DEC-15. |
-| `test_reopen_with_reason` | 7, CF-6 | Status Open; one entry records reopening and "Environment down again". DEC-15. |
-| `test_update_status_closed_points_to_close` | 4 | Failure path: `--status Closed` refused with the pointer. |
-| `test_close_already_closed_refused` | 4 | Edge: closing a Closed item is refused; no entry added. |
-| `test_closed_to_mitigating_needs_reason` | 6 | Edge: any move away from Closed needs a reason. |
+| `test_update_status_mitigating` | 1 | R-001 status=Mitigating; last_updated=today; history entry field=status, old=Open, new=Mitigating. REQ-010. |
+| `test_update_severity_appends_entry` | 2 | severity=Medium; history entry records High→Medium. REQ-019. |
+| `test_update_closed_item_refused` | 3 | Closed R-002: exit 1; message; R-002 unchanged. REQ-010. |
+| `test_update_status_closed_refused` | 4 | `--status Closed`: exit 1; message says use `raid close`. REQ-011. |
+| `test_update_unknown_id_refused` | 5 | R-999: exit 1; message; log unchanged. REQ-010. |
+| `test_update_invalid_value_nothing_changed` | 2 edge | Valid owner + invalid date: neither applied, no history entry. REQ-019. |
+| `test_update_source_excerpt_refused` | — | `--source-excerpt "X"`: exit 1; excerpt unchanged. REQ-017. |
+| `test_update_last_updated_set_to_today` | 1 | After a successful update, `last_updated` equals today. REQ-010. |
 
-**Test data:** I-001 "Test environment down"; today fixed at 2026-10-10.
+**Test data:** Log with R-001 (Open, severity=High) and Closed R-002; today fixed at 2026-10-30.
 
 ## Definition of done
 
-- Every test in the test plan exists and passes under `pytest` on Python 3.13, with no Claude Code session and no network.
-- Every test names the REQ or NFR it checks, in its name or docstring (NFR-010).
-- The whole suite is still green, and the code uses nothing Python 3.12 lacks (DEC-14).
-- Tests are written before the code for this spec, in the same session.
+- All tests pass; no Claude Code session, no network.
+- Every test cites its REQ.
 - MEDIUM tier: show the owner the diff before committing.

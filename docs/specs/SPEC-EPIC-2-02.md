@@ -1,60 +1,49 @@
-# SPEC-EPIC-2-02 — Update an item
+# SPEC-EPIC-2-02 — `raid show` — all fields and full history
 
-**Story:** EPIC-2-02 · **Covers:** REQ-011, REQ-016, REQ-041, NFR-008 · **Components:** COMP-03, COMP-05
-**Build order:** 12 of 25 · **Risk tier:** LOW (Uses the store's existing update path and the shared field rules.) · **Depends on:** SPEC-EPIC-5-02
+**Story:** EPIC-2-02 · **Covers:** REQ-009, REQ-019 (display history entries) · **Components:** COMP-03, COMP-05
+**Build order:** 8 of 25 · **Risk tier:** LOW (Read-only output.) · **Depends on:** SPEC-EPIC-1-01, SPEC-EPIC-1-03
 
 ## Why
 
-As a project manager, I want to update my items in a few seconds each, so that keeping the log current costs me under five minutes a week.
+As a delivery manager, I want to see all fields and the complete change history of any item, so that I can answer challenges from the client.
 
-The project manager must keep her items current in under five minutes a week (NEED-10, NEED-14).
+REQ-009 requires showing all fields including `source_excerpt` and full history (NEED-03, NEED-15).
 
 ## Capabilities
 
-- `cli.py`: `raid update <ID>` with options `--title`, `--description`, `--owner`, `--severity`, `--due`. Several options may be given at once.
-- `store.py`: `update_item(id, changes)` checks every change with `rules.py` first; if any is invalid nothing is changed.
-- There is no option to change the type; asking for it is refused with "a type cannot change after acceptance; close this item and raise a new one".
-- `--owner ""` and `--due ""` clear the value.
+- `cli.py`: `raid show <ID>` prints: all item fields (id, type, title, description, owner, severity, status, due_date, source_excerpt, raised_date, last_updated, closed_date, close_reason, validation_method, blocking_party), then the history list oldest-first, each entry showing field, old_value, new_value, changed_at.
+- `store.py`: `get(id)` returns the item; an unknown ID raises an error the CLI prints with exit code 1.
+- ID lookup is case-insensitive (`r-001` finds R-001).
 
 ## Constraints
 
-- A type cannot change after acceptance (DEC-15, REQ-011).
-- Titles are at most 80 characters (DEC-09, REQ-041).
-- Every accepted change adds exactly one history entry per field; a refused change adds none (ADR-006, REQ-020).
-- Single user: updates are made on the machine that holds the log (DEC-13).
+- `raid show` never writes (ADR-001).
+- History is displayed, never edited (ADR-005).
 
 ## Non-goals
 
-- Status changes and closing (SPEC-EPIC-2-03).
-- Check note, waiting-on and decision mark (SPEC-EPIC-2-05, SPEC-EPIC-2-07).
-- Bulk updates.
+- Filtering or searching history.
+- Any format other than plain text.
 
 ## Success signal
 
-`raid update R-001 --due 2026-10-23` makes `raid list` show the new date, keeps the ID, and adds one history entry.
+`raid show R-001` prints the item's `source_excerpt` and the log is byte-identical afterwards.
 
 ## Test plan
 
-The Criteria column gives the story's acceptance criterion numbers; CF-n is an item carried forward from the stage 3 review.
-
 | Test | Criteria | Checks |
 |---|---|---|
-| `test_update_due_date` | 1 | List shows 2026-10-23; ID unchanged. REQ-016. |
-| `test_update_each_field_adds_one_entry` | 2 | Title, description, owner, severity: stored, listed, one entry each. REQ-016. |
-| `test_update_unknown_id` | 3 | R-099: exit 1, message, log unchanged. REQ-016. |
-| `test_update_bad_date_refused` | 4 | `2026-13-40` refused; stored date unchanged. REQ-016. |
-| `test_update_type_refused` | 5 | Refused with the type message; R-001 unchanged. REQ-011. |
-| `test_update_title_81_refused` | 6 | Refused stating the limit. REQ-041. |
-| `test_update_two_fields_one_invalid_changes_nothing` | 4 | Edge: valid owner plus invalid date: neither is applied, no history entry. |
-| `test_update_clears_owner` | 2 | Edge: `--owner ""` empties the owner and records it. |
-| `MANUAL-weekly-update-walkthrough` | 7 | Timed at the stage 6 demo: list own items and update 4 of 10 in under 5 minutes. NFR-008. |
+| `test_show_all_fields_and_excerpt` | 1 | Output includes all non-null fields and the exact source_excerpt. REQ-009. |
+| `test_show_history_oldest_first` | 2 | Two history entries in chronological order, each with field, old_value, new_value, changed_at. REQ-019. |
+| `test_show_unknown_id_exits_1` | 3 | R-999: exit 1; message names R-999 as not found. REQ-009. |
+| `test_show_does_not_write_log` | 4 | Log byte-identical after command. ADR-001. |
+| `test_show_case_insensitive_id` | edge | `r-001` finds R-001. REQ-009. |
+| `test_show_no_history_says_so` | edge | A newly accepted item with empty history: output says "No history". REQ-019. |
 
-**Test data:** A log of 10 items, 4 owned by "Priya Nair", built by a test helper.
+**Test data:** A log with R-001 accepted from `valid_two.json`; after that, one `raid update R-001 --severity Medium` to create a history entry.
 
 ## Definition of done
 
-- Every test in the test plan exists and passes under `pytest` on Python 3.13, with no Claude Code session and no network.
-- Every test names the REQ or NFR it checks, in its name or docstring (NFR-010).
-- The whole suite is still green, and the code uses nothing Python 3.12 lacks (DEC-14).
-- Tests are written before the code for this spec, in the same session.
-- LOW tier: proceed to the next spec once the tests are green, then commit.
+- All tests pass; no Claude Code session, no network.
+- Every test cites its REQ.
+- LOW tier: proceed once tests are green, then commit.

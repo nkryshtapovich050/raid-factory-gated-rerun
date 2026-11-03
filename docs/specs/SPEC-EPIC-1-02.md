@@ -1,63 +1,64 @@
-# SPEC-EPIC-1-02 — Reject invalid extraction output
+# SPEC-EPIC-1-02 — Reject and edit proposals; enforce owner before acceptance
 
-**Story:** EPIC-1-02 · **Covers:** REQ-005, REQ-006, REQ-041 · **Components:** COMP-02, COMP-04
-**Build order:** 6 of 25 · **Risk tier:** HIGH (The trust boundary: what the tool accepts from model output.) · **Depends on:** SPEC-EPIC-1-01
+**Story:** EPIC-1-02 · **Covers:** REQ-002 (schema validation), REQ-003 (edit/reject), REQ-006 (owner enforcement) · **Components:** COMP-02, COMP-04
+**Build order:** 5 of 25 · **Risk tier:** HIGH (The trust boundary: what the tool accepts from model output, and the owner gate.) · **Depends on:** SPEC-EPIC-1-01
 
 ## Why
 
-As a delivery manager, I want a broken `pending.json` refused with a clear message, so that bad extraction output can never reach my log.
+As a delivery manager, I want a broken `pending.json` refused with a clear message, and to be blocked from accepting a proposal with no owner, so that only valid, owned items enter the log.
 
-Bad extraction output must never reach the log, and the manager must be told what is wrong (NEED-15).
+Bad extraction output must never reach the log (REQ-002, NEED-02). Every item must have an owner (REQ-006, NEED-04).
 
 ## Capabilities
 
-- `src/raid/schemas/pending.schema.json`: the contract defined in SPEC-EPIC-1-05, in JSON Schema, with no external references.
-- `src/raid/validator.py`: `validate(path)` parses the file, checks it against the schema with `jsonschema`, then checks that dates are real calendar dates. Returns the proposals or a list of errors.
-- Each error names the file, the proposal number (first is 1), the field and the reason in plain words, for example "proposal 2: title is 81 characters; the limit is 80".
-- `review.py` calls `validate` first. On any error it prints every error, exits 1, and shows no proposal.
+- `src/raid/schemas/pending.schema.json`: defines the `pending.json` contract (see SPEC-EPIC-1-05 for the full contract table). Enforced by the `jsonschema` library.
+- `src/raid/validator.py`: `validate(path)` — parses the file, runs it against the schema, then checks dates are real calendar dates. Returns the proposals list, or raises with a list of plain-English error strings each naming proposal index (1-based), field, and reason. No title length limit.
+- `review.py`: calls `validate(path)` before showing any proposal. On any error it prints every error message and exits 1 without showing any proposal.
+- Owner enforcement: when the reviewer types `a` to accept a proposal whose `owner` is `null` or empty, `review.py` prompts "Owner: ". A non-empty answer is stored on the item. An empty answer (just Enter) repeats the prompt. If the reviewer types `r` at any point before supplying an owner, the proposal is rejected and nothing is written to the log.
+- Edit flow: a third answer `e` in review. It asks "Field to edit: " (accepted fields: type, title, description, owner, severity, due_date). Then "New value: ". An invalid value is refused with the rule stated and the field question is re-asked. After a successful edit the same proposal is redisplayed.
 
 ## Constraints
 
 - `pending.schema.json` is the single definition of valid; no check elsewhere may contradict it (ADR-004).
-- The whole file is rejected on any failure (A-2, REQ-005).
-- Extra keys and control characters are rejected (ADR-002, NFR-005).
-- Titles are at most 80 characters (DEC-09, REQ-041).
-- `jsonschema` runs offline; the schema has no external references (ADR-004, NFR-004).
+- Whole-file rejection on any validation failure (REQ-002).
+- Extra keys are rejected (ADR-002, schema: `"additionalProperties": false`).
+- `jsonschema` runs offline; the schema has no external `$ref` URIs (ADR-004, NFR-003).
+- An edit does not change the log until `a` accept (ADR-002, REQ-003).
 
 ## Non-goals
 
-- Repairing or partly accepting a bad file.
-- Checking that an excerpt really appears in the notes (the CLI does not read notes).
+- Title length limit (not in requirements).
+- Checking that an excerpt really appears in the notes.
+- Repairing or partially accepting a bad file.
 
 ## Success signal
 
-Each invalid fixture makes `raid review` exit 1 with a message naming the proposal and field, shows no proposal, and leaves the log byte-identical.
+Each invalid fixture makes `raid review` exit 1 with a message naming the proposal and field, shows no proposal, and leaves the log unchanged. Accepting a proposal with an empty owner prompts for one; accepting with "Priya Nair" creates the item with that owner.
 
 ## Test plan
 
-The Criteria column gives the story's acceptance criterion numbers; CF-n is an item carried forward from the stage 3 review.
-
 | Test | Criteria | Checks |
 |---|---|---|
-| `test_not_json_is_rejected` | 1 | Message names `pending.json` and the parse error; exit 1; log unchanged. REQ-006. |
-| `test_missing_title_is_rejected` | 2 | Message names `title` and proposal 1. REQ-006. |
-| `test_bad_type_is_rejected` | 3 | Message names `type` and lists the four allowed values. REQ-006. |
-| `test_one_bad_proposal_rejects_all` | 4 | Second proposal invalid: nothing is shown for a decision. REQ-005. |
-| `test_title_81_rejected_80_accepted` | 5 | 81 characters: rejected naming `title` and 80. Exactly 80: valid. REQ-041. |
-| `test_extra_field_is_rejected` | CF-2 | A proposal with an extra key `accepted: true` is rejected naming the key. NFR-005. |
-| `test_control_characters_are_rejected` | CF-2 | A title containing an escape character is rejected naming `title`. NFR-005. |
-| `test_impossible_date_is_rejected` | 2 | Edge: `due_date` of `2026-13-40` is rejected naming `due_date`. |
-| `test_partly_written_file_is_rejected` | 1 | Edge: a file cut off mid-object is reported as a parse error. |
-| `test_valid_fixture_passes` | 4 | `valid_three.json` validates and the first proposal is shown. |
-| `test_every_error_is_listed` | 2 | Edge: a file with two bad proposals lists both. |
+| `test_not_json_rejected` | AC-2 | Message names the parse error; exit 1; log unchanged. REQ-002. |
+| `test_missing_required_field_rejected` | AC-2 | `pending.json` with no `title`: message names `title`; exit 1. REQ-002. |
+| `test_bad_type_value_rejected` | AC-2 | type="Question": message names `type` and the four allowed values. REQ-002. |
+| `test_one_bad_proposal_rejects_all` | AC-2 | Second proposal invalid: nothing shown; first proposal not partially accepted. REQ-002. |
+| `test_extra_field_rejected` | AC-2 | Proposal with extra key `accepted: true`: rejected naming the key. ADR-002. |
+| `test_impossible_date_rejected` | AC-2 edge | `due_date: "2026-13-40"`: rejected naming `due_date`. REQ-002. |
+| `test_partial_file_rejected` | AC-2 edge | File truncated mid-JSON: reported as a parse error. REQ-002. |
+| `test_valid_fixture_passes_and_shows_proposal` | AC-1 | `valid_two.json` validates; first proposal is displayed. REQ-002. |
+| `test_accept_with_empty_owner_prompts` | AC-1 | Proposal with `owner: null`: prompt shown; providing "Priya Nair" creates I-001 with that owner. REQ-006. |
+| `test_empty_owner_prompt_repeats` | AC-4 | Empty Enter at owner prompt: prompt repeats; no item created yet. REQ-006. |
+| `test_reject_after_owner_prompt_adds_nothing` | AC-2 | `r` at owner prompt: log unchanged. REQ-003. |
+| `test_edit_type_and_accept` | AC-3 | Edit type Risk→Issue, accept: item is I-001. REQ-003. |
+| `test_edit_bad_type_refused` | AC-3 | Edit type to "Question": refused with four allowed values; proposal still pending. REQ-003. |
+| `test_edit_invalid_date_refused` | AC-3 edge | Edit `due_date` to "2026-13-40": refused with format; value unchanged. |
 
-**Test data:** `tests/fixtures/pending/`: `not_json.json`, `missing_title.json`, `bad_type.json` (type `Question`), `second_invalid.json`, `title_81.json`, `title_80.json`, `extra_field.json`, `control_char.json`, `bad_date.json`, `truncated.json`.
+**Test data:** Fixtures in `tests/fixtures/pending/`: `not_json.json`, `missing_title.json`, `bad_type.json`, `second_invalid.json`, `extra_field.json`, `bad_date.json`, `truncated.json`, `null_owner.json` (P2 with owner=null).
 
 ## Definition of done
 
-- Every test in the test plan exists and passes under `pytest` on Python 3.13, with no Claude Code session and no network.
-- Every test names the REQ or NFR it checks, in its name or docstring (NFR-010).
-- The whole suite is still green, and the code uses nothing Python 3.12 lacks (DEC-14).
-- The schema file and the contract table in SPEC-EPIC-1-05 agree key for key; a test loads the schema and compares the key list.
-- HIGH tier, gate 1: write this spec's tests and test data first, and show them to the owner for approval before writing any implementation code. For manual checks, show the fixtures and the written check steps. The tests must fail for the right reason before the code exists.
-- HIGH tier, gate 2: stop for the owner's approval of the implementation before committing.
+- All tests pass; no Claude Code session, no network.
+- Every test cites its REQ or ADR.
+- The schema file and the contract table in SPEC-EPIC-1-05 agree key-for-key; a test asserts the schema key list.
+- HIGH tier gate 1 and gate 2 apply.

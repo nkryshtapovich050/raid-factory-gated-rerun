@@ -1,56 +1,60 @@
-# SPEC-EPIC-1-04 — Keep the source excerpt and date with every item
+# SPEC-EPIC-1-04 — Duplicate detection during review
 
-**Story:** EPIC-1-04 · **Covers:** REQ-012, REQ-040 · **Components:** COMP-04, COMP-05
-**Build order:** 8 of 25 · **Risk tier:** MEDIUM (Changes what is required before an item can be accepted.) · **Depends on:** SPEC-EPIC-1-01
+**Story:** EPIC-1-04 · **Covers:** REQ-005 · **Components:** COMP-06, COMP-04
+**Build order:** 12 of 25 · **Risk tier:** MEDIUM (Algorithm and threshold are assumptions to validate against the sample notes.) · **Depends on:** SPEC-EPIC-1-01, SPEC-EPIC-1-02
 
 ## Why
 
-As a delivery manager, I want every log item to keep the words it came from and their date, so that I can answer the client when they challenge an item.
+As a delivery manager, I want to be warned when a proposal looks like an existing log item, so that the same risk is not recorded multiple times.
 
-When the client challenges an item, the manager must be able to show what was said and when (NEED-07).
+Sean's main complaint is the same risk appearing three times (NEED-05, REQ-005). ADR-003 chose rule-based detection; this spec fixes the algorithm.
 
 ## Capabilities
 
-- `store.py`: every item has a `sources` list; each source has `excerpt` and `date`. `add_item` requires one source with both present.
-- `review.py`: on accept, if the proposal has no `source_date`, ask "Date of the notes (YYYY-MM-DD):". A valid answer is used. An empty answer cancels the accept and returns to the proposal's question. An invalid date is refused with the expected format and asked again.
-- `rules.py`: the first source's excerpt and date can never be set to empty.
+- `src/raid/duplicate.py`: `find(proposal, items)` returns a list of IDs of likely duplicates. Pure function, no I/O.
+- **Algorithm (resolving ADR-003 open sub-option):** same type, and either (a) titles are identical after lowercasing and removing all non-alphanumeric characters, OR (b) the two titles share at least 2 key words that together make up at least 50 % of the shorter title's key words. Key words = the title's words in lower case after removing punctuation, minus a common-word set: `{a, an, the, of, to, in, on, for, and, or, is, are, be, may, might, will, has, have, with, by, at, from, it, this, that, we, it's, its}`.
+- `review.py`: when `find()` returns matches, show them above the proposal (ID, title, status). Re-run after any edit to type or title.
+- Showing a duplicate changes nothing; the reviewer is still asked for the same `a / r / e` decision. The merge answer `m` is not yet available (SPEC-EPIC-1-06 adds it... wait, actually in my stories EPIC-1-04 has the merge option).
+- Actually, looking at my EPIC-1-04 story, criteria 2 says "when the reviewer chooses 'merge', then R-001's description is updated". So merge is part of this spec.
+- `review.py`: a fourth answer `m` merge when a duplicate is shown. Ask which ID if more than one is suggested. `store.py`: update the existing item's description to the proposal's description, append one history entry `{field: "description_merged", old_value: <old>, new_value: <new>, changed_at: today}`. The proposal is removed from `pending.json` and no new item is created.
 
 ## Constraints
 
-- An item cannot be accepted without a source date (DEC-08, REQ-040).
-- Sources are a list so a merge can add one; the first is the original (ADR-006, REQ-012).
-- "Source date" is the date of the notes, not the date of acceptance (A-8).
+- Deterministic rule; no model call (ADR-003).
+- Same type only (ADR-003, REQ-005).
+- Closed items are offered as likely duplicates (ADR-003).
+- `raid add` does not run the duplicate check (EPIC-2-05, known limitation L-3 variant).
+- The key-word list and threshold are tuned in Stage 5 against the sample notes (ADR-003). The spec's test validates that "Cloud security review may delay cutover" and "Security review for new cloud tenant not yet started" are detected as likely duplicates.
 
 ## Non-goals
 
-- Guessing a year (DEC-08).
-- Showing the excerpt outside review (SPEC-EPIC-2-06).
-- Adding sources by merge (SPEC-EPIC-3-04).
+- Detecting reworded duplicates ("supplier delay" vs "vendor running late") — known limitation.
+- Merging two items already in the log.
 
 ## Success signal
 
-Accepting a proposal without a source date asks for one; an empty answer leaves the proposal pending and the log byte-identical.
+With R-001 "Cloud security review may delay cutover" in the log, a Risk proposal "Security review for new cloud tenant not yet started" triggers a duplicate warning. An Issue proposal with the same title does not trigger one.
 
 ## Test plan
 
-The Criteria column gives the story's acceptance criterion numbers; CF-n is an item carried forward from the stage 3 review.
-
 | Test | Criteria | Checks |
 |---|---|---|
-| `test_excerpt_stored_exactly` | 1 | R-001's first source excerpt equals P1's excerpt. REQ-012. |
-| `test_date_present_not_asked` | 2 | Proposal carries 2026-10-07: no question; stored date 2026-10-07. REQ-040. |
-| `test_date_missing_is_asked` | 3 | Asked; entering 2026-10-07 stores it. REQ-040. |
-| `test_empty_date_cancels_accept` | 4 | Proposal still pending; log byte-identical. REQ-040. |
-| `test_invalid_date_asked_again` | 5 | `2026-13-40` refused with the format, asked again. REQ-040. |
-| `test_source_cannot_be_emptied` | 6 | Store refuses an empty excerpt or date; values unchanged. REQ-012. |
-| `test_future_source_date_refused` | 5 | Edge: a notes date after today is refused. |
+| `test_identical_title_detected` | 1 | Same title ignoring case/punctuation: R-001 shown as likely duplicate. REQ-005. |
+| `test_keyword_overlap_detected` | 1 | "Security review for new cloud tenant not yet started" vs R-001: shared words "cloud", "security", "review" — 3 of 5 key words in shorter title ≥ 50%: R-001 shown. REQ-005. |
+| `test_no_overlap_not_detected` | 3 | "Key analyst on leave in November" vs R-001: 0 shared key words; no warning. REQ-005. |
+| `test_different_type_not_detected` | 5 | Issue with same title as R-001: no warning (type mismatch). REQ-005. |
+| `test_closed_item_shown_as_closed` | AC-6 | Closed R-001 shown and labelled "(Closed)". ADR-003. |
+| `test_merge_updates_description` | 2 | Choose `m`: R-001 description updated to proposal's; history entry appended; no new item; `pending.json` cleared. REQ-005. |
+| `test_accept_as_new` | 3 | Choose `a`: both R-001 and R-002 in log. REQ-005. |
+| `test_reject_no_change` | 4 | Choose `r`: R-001 unchanged; no new item. REQ-005. |
+| `test_no_dup_shown_when_no_match` | — | No duplicate section appears in output when no match. |
+| `test_pure_function_no_io` | — | `find()` can be called without any filesystem; passes with a list of item dicts. ADR-003. |
 
-**Test data:** `no_source_date.json`: P1 with `source_date` null.
+**Test data:** Log with R-001 "Cloud security review may delay cutover" (Risk). Proposals in `tests/fixtures/pending/dup_cases.json`.
 
 ## Definition of done
 
-- Every test in the test plan exists and passes under `pytest` on Python 3.13, with no Claude Code session and no network.
-- Every test names the REQ or NFR it checks, in its name or docstring (NFR-010).
-- The whole suite is still green, and the code uses nothing Python 3.12 lacks (DEC-14).
-- Tests are written before the code for this spec, in the same session.
+- All tests pass; no Claude Code session, no network.
+- `test_keyword_overlap_detected` must pass; if the threshold fails to detect the sample-notes case, adjust the common-word list before committing (ADR-003 tuning note).
+- Every test cites its REQ.
 - MEDIUM tier: show the owner the diff before committing.

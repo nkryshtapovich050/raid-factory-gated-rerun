@@ -1,17 +1,22 @@
-# EPIC-2-04 — Add an item by hand
+# EPIC-2-04 — `raid close` — status lifecycle and mandatory close reason
 
-**Epic:** EPIC-2 Log management · **Covers:** REQ-013, REQ-041 · **Size:** S · **Build order:** 16 of 25
-**Depends on:** EPIC-1-04, EPIC-5-02, EPIC-2-06 · **Open questions:** none
+**Epic:** EPIC-2 Log Management · **Covers:** REQ-011 · **Size:** S · **Build order:** 11 of 25
+**Depends on:** EPIC-2-02, EPIC-2-03
 
-**Story:** As a delivery manager, I want to add an item directly when it did not come from notes, so that the log is complete.
+**Story:** As a project manager, I want to close an item with a reason and have status transitions enforced, so that "Closed" in the log can be trusted.
 
 ## Acceptance criteria
 
-1. Given a log holding R-001, when I add a Risk by hand with the title "Key analyst on leave in November", then the log holds R-002 with that title and status Open.
-2. Given the same command without a title, or with a title of 81 characters, then it is refused and the log is unchanged.
-3. Given a log holding R-001 "Key analyst on leave in November", when I add a Risk by hand with the same title, then it is added as R-002 and no likely duplicate is shown.
-4. Given R-002 added by hand on 2026-10-10 by "Sean Murphy", when I view R-002, then its source excerpt is "Added manually", its source date is 2026-10-10, and its one history entry shows creation by "Sean Murphy".
+1. Given a newly accepted item, then its status is `Open`.
+
+2. Given open item R-001, when `raid close R-001 --reason "Risk has passed; security review completed on time"` is run, then R-001 has `status: Closed`, `closed_date: today`, `close_reason: "Risk has passed; security review completed on time"`, and a history entry records the closure.
+
+3. Given `raid close R-001` without `--reason`, then the command exits with code 1 with a message that `--reason` is required; R-001 is unchanged.
+
+4. Given Closed item R-001, when `raid list` is run without filters, then R-001 does not appear; when `raid list --status Closed` is run, then R-001 does appear.
+
+5. Given `raid update R-001 --status Closed` is run on an open item, then the command exits with code 1 with a message directing the user to use `raid close`.
 
 ## Notes
 
-Source values are decision DEC-05. Adding by hand does not run the duplicate check (decision DEC-17).
+`raid close` is the only command that transitions an item to Closed (REQ-011). Closed items remain in the log permanently (REQ-016). The status transitions are Open → Mitigating → Closed; items can also move from Open directly to Closed.

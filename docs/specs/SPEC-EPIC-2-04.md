@@ -1,59 +1,54 @@
-# SPEC-EPIC-2-04 — Add an item by hand
+# SPEC-EPIC-2-04 — `raid close` — status lifecycle and mandatory close reason
 
-**Story:** EPIC-2-04 · **Covers:** REQ-013, REQ-041 · **Components:** COMP-03, COMP-05
-**Build order:** 16 of 25 · **Risk tier:** MEDIUM (Creates items by a second route, with its own required fields.) · **Depends on:** SPEC-EPIC-1-04, SPEC-EPIC-5-02, SPEC-EPIC-2-06
+**Story:** EPIC-2-04 · **Covers:** REQ-011 · **Components:** COMP-03, COMP-05
+**Build order:** 11 of 25 · **Risk tier:** MEDIUM (Makes "Closed" trustworthy; the only terminal state.) · **Depends on:** SPEC-EPIC-2-02, SPEC-EPIC-2-03
 
 ## Why
 
-As a delivery manager, I want to add an item directly when it did not come from notes, so that the log is complete.
+As a project manager, I want to close an item with a reason and have status transitions enforced, so that "Closed" in the log can be trusted.
 
-Not every item comes from notes; the log must still be complete (NEED-01).
+"If your tool says something is closed and it isn't, that's worse than no tool" (NEED-15, Tom Brennan). REQ-011: close requires a reason; `raid update` cannot set status=Closed.
 
 ## Capabilities
 
-- `cli.py`: `raid add --type <type> --title "..."` with optional `--description`, `--owner`, `--severity`, `--due`, `--check-note`, `--validation-date`, `--waiting-on`.
-- `store.py`: the item is created with one source, excerpt "Added manually" and date = today, status Open, and a creation history entry with the user's name.
-- Type and title are required. For an Assumption, `--check-note` is also required and `--validation-date` is optional. The field rules from `rules.py` apply.
-- No duplicate check is run.
+- `cli.py`: `raid close <ID> --reason "..."`. `--reason` is required; omitting it exits 1 with a message.
+- `store.py`: `close_item(id, reason, today)` — sets `status: "Closed"`, `closed_date: today`, `close_reason: reason`, appends a history entry `{field: "status", old_value: <prev>, new_value: "Closed", changed_at: today}`, and updates `last_updated`.
+- `raid update <ID> --status Closed` is refused with "use `raid close`".
+- Closing an already-Closed item is refused.
+- After closing, `raid list` (default) does not show the item; `raid list --status Closed` does.
 
 ## Constraints
 
-- Source is "Added manually" plus the date and the user's name (DEC-05).
-- `raid add` does not run the duplicate check (DEC-17).
-- An Assumption cannot be added without a check note (DEC-21, REQ-021).
-- Titles are at most 80 characters (DEC-09, REQ-041).
-- Severity may be left empty on a hand-added item; an empty severity ranks below Low in the summary (DEC-20, REQ-013).
+- `raid close` is the only path to status=Closed (REQ-011).
+- Closed items stay in the log permanently (REQ-016).
+- Close reason is mandatory (REQ-011).
+- Status transitions: Open → Mitigating (via update), Open → Closed (via close), Mitigating → Closed (via close). v1 has no reopen.
 
 ## Non-goals
 
-- Duplicate warnings on add (limitation L-4).
-- Importing items in bulk.
+- Reopening a Closed item (not in v1 requirements).
+- Archiving or exporting Closed items.
 
 ## Success signal
 
-`raid add --type Risk --title "Key analyst on leave in November"` in a log holding R-001 creates R-002, Open, with source "Added manually" and today's date.
+`raid close R-001 --reason "Risk has passed"` on 2026-10-30 sets status=Closed, closed_date=2026-10-30, close_reason set; closing without `--reason` is refused.
 
 ## Test plan
 
-The Criteria column gives the story's acceptance criterion numbers; CF-n is an item carried forward from the stage 3 review.
-
 | Test | Criteria | Checks |
 |---|---|---|
-| `test_add_creates_next_id` | 1 | R-002 with the title, status Open. REQ-013. |
-| `test_add_without_title_refused` | 2 | Refused; log unchanged. REQ-013. |
-| `test_add_title_81_refused` | 2 | Refused stating the limit. REQ-041. |
-| `test_add_same_title_no_duplicate_prompt` | 3 | Added as R-002; output mentions no duplicate. DEC-17. |
-| `test_add_source_and_history` | 4 | `show R-002`: "Added manually", 2026-10-10, one creation entry by "Sean Murphy". REQ-013. |
-| `test_add_bad_type_refused` | 2 | Failure path: type `Question` refused listing the four values. |
-| `test_add_without_severity` | 1 | Edge: accepted with empty severity (SA-1). |
-| `test_add_assumption_without_check_note_refused` | 2 | Failure path: `--type Assumption` with no `--check-note` is refused; log unchanged. DEC-21. |
+| `test_new_item_is_open` | 1 | Accepted item has status=Open. REQ-011. |
+| `test_close_with_reason` | 2 | status=Closed, closed_date=today, close_reason stored; history entry appended. REQ-011. |
+| `test_close_without_reason_refused` | 3 | Exit 1; message says --reason required; R-001 still Open. REQ-011. |
+| `test_closed_item_not_in_default_list` | 4 | `raid list` after close: R-001 not shown. REQ-008. |
+| `test_closed_item_in_status_closed_list` | 4 | `raid list --status Closed`: R-001 shown. REQ-008. |
+| `test_update_status_closed_refused` | 5 | `raid update R-001 --status Closed`: exit 1 with pointer to `raid close`. REQ-011. |
+| `test_close_already_closed_refused` | — | Closing a Closed item: exit 1; no new history entry. REQ-011. |
 
-**Test data:** A log holding R-001 "Key analyst on leave in November"; today 2026-10-10; name "Sean Murphy".
+**Test data:** R-001 (Open); today fixed at 2026-10-30.
 
 ## Definition of done
 
-- Every test in the test plan exists and passes under `pytest` on Python 3.13, with no Claude Code session and no network.
-- Every test names the REQ or NFR it checks, in its name or docstring (NFR-010).
-- The whole suite is still green, and the code uses nothing Python 3.12 lacks (DEC-14).
-- Tests are written before the code for this spec, in the same session.
+- All tests pass; no Claude Code session, no network.
+- Every test cites its REQ.
 - MEDIUM tier: show the owner the diff before committing.

@@ -1,58 +1,57 @@
-# SPEC-EPIC-5-02 — Every change to an item is recorded in an append-only history
+# SPEC-EPIC-5-02 — History immutability and log integrity
 
-**Story:** EPIC-5-02 · **Covers:** REQ-020, NFR-007 · **Components:** COMP-05
-**Build order:** 5 of 25 · **Risk tier:** HIGH (Extends the save guard and changes the shape of every stored item.) · **Depends on:** SPEC-EPIC-1-01, SPEC-EPIC-5-01, SPEC-EPIC-5-05
+**Story:** EPIC-5-02 · **Covers:** REQ-019, NFR-005, NFR-010 · **Components:** COMP-05
+**Build order:** 10 of 25 · **Risk tier:** HIGH (Extends the save guard; changes the shape of every stored item.) · **Depends on:** SPEC-EPIC-2-03
 
 ## Why
 
-As a project manager, I want each item to carry a record of when it was created and every change since, so that the client's PMO can audit the log.
+As a project manager, I want history entries to be append-only and item IDs to be unique and never reused, so that the audit trail is tamper-evident and items cannot be confused.
 
-The client's PMO needs who raised an item, when, and every change after that (NEED-12); stale flags and "new this week" read their dates from it.
+REQ-019 and NFR-005 require immutable history; NFR-010 requires unique IDs and monotonic item count (NEED-13, NEED-15).
 
 ## Capabilities
 
-- `src/raid/store.py`: every item has a `history` list. `add_item` appends a `created` entry; `update_item` appends one entry per changed field with the old and new value.
-- Each entry has a timestamp (local date and time), the user's name from `identity.current_user()`, and what changed.
-- Validation happens before anything is appended, so a refused change leaves no entry.
-- The save guard also refuses a save in which any existing history entry is different or missing.
-- `created_on(item)` and `last_changed_on(item)` read the first and last entries; no separate date fields are stored.
+- `src/raid/store.py`: extend the save guard from SPEC-EPIC-5-01 to also verify that no existing history entry has been modified or removed. The guard checks the entire `history` list of each item in the on-disk file; if any entry is missing or changed in the new content, the save is refused.
+- A creation history entry (`{field: "created", old_value: null, new_value: null, changed_at: <raised_date>}`) is appended by `add_item`.
+- `update_item` and `close_item` append field-change entries. A refused change appends nothing.
+- `last_updated` and `raised_date` are stored as explicit fields; they are also derivable from history but are stored for fast access (ADR-005).
+- ID counter: per-type counters in the log header are incremented by `add_item` and never decremented; a closed item's number is not recycled.
 
 ## Constraints
 
-- History is append-only and has no editing interface (ADR-006, NFR-007).
-- Item and history are written in the same save (ADR-006, NFR-002).
-- The name is the stored, unverified one (ADR-005, DEC-02).
+- History is append-only; no editing interface exists (REQ-019, ADR-005).
+- Item and history are written in the same atomic save (ADR-001, ADR-005, NFR-002).
+- Item count is monotonically non-decreasing (NFR-010).
+- IDs are unique; no ID appears more than once (NFR-010).
 
 ## Non-goals
 
-- Tamper-proofing against hand edits (limitation L-3).
-- Showing history to the user (SPEC-EPIC-2-06).
+- Tamper-proofing against direct file editing (known limitation).
+- Showing history (SPEC-EPIC-2-02 already does this).
 
 ## Success signal
 
-Accepting a proposal and changing its owner yields exactly two history entries, the second naming the field, old value, new value, time and "Sean Murphy".
+Accepting a proposal creates a `created` history entry; updating a field adds one entry; any command that does not change the log leaves existing history entries byte-identical.
 
 ## Test plan
 
-The Criteria column gives the story's acceptance criterion numbers; CF-n is an item carried forward from the stage 3 review.
-
 | Test | Criteria | Checks |
 |---|---|---|
-| `test_creation_entry_has_time_and_name` | 1 | One entry of kind created, with a timestamp and "Sean Murphy". REQ-020. |
-| `test_update_entry_records_old_and_new` | 2 | Second entry: field `owner`, old empty, new "Priya Nair", timestamp, name. REQ-020. |
-| `test_existing_entries_never_change` | 3 | After each command built so far, earlier entries are byte-identical. NFR-007. |
-| `test_refused_update_adds_no_entry` | 4 | An invalid value is refused and the history length is unchanged. REQ-020. |
-| `test_save_guard_refuses_altered_history` | 3 | Failure path: a save with an edited or removed entry is refused; file unchanged. NFR-007. |
-| `test_no_op_update_adds_no_entry` | 4 | Edge: setting a field to the value it already has adds no entry. |
-| `test_created_and_last_changed_come_from_history` | 2 | `created_on` and `last_changed_on` equal the first and last entry dates. |
+| `test_creation_entry_added` | 1 | After `add_item`: one history entry with field="created", old_value=null, new_value=null, and a valid ISO 8601 changed_at. REQ-019. |
+| `test_update_appends_entry` | 1 | After `raid update R-001 --severity Medium`: history has two entries; second has field="severity", old="High", new="Medium". REQ-019. |
+| `test_existing_entries_unchanged_after_commands` | 1 | After any read or write command, the first history entry is byte-identical. NFR-005. |
+| `test_save_guard_refuses_altered_history` | 1 | Monkeypatched save with edited entry: refused; file unchanged. NFR-005. |
+| `test_save_guard_refuses_removed_history_entry` | 1 | Save with one entry removed: refused. NFR-005. |
+| `test_refused_update_adds_no_entry` | 4 | Invalid change: history length unchanged. REQ-019. |
+| `test_ids_are_unique` | 2 | After 5 accepts across types: no duplicate ID. NFR-010. |
+| `test_closed_id_not_recycled` | 3 | Close R-002, accept new Risk: gets R-003, not R-002. NFR-010. |
+| `test_item_count_monotonic` | 5 | After review, update, close: item count non-decreasing. NFR-010. |
 
-**Test data:** Timestamps fixed by passing the clock in; name "Sean Murphy".
+**Test data:** Logs built by tests; timestamps passed in.
 
 ## Definition of done
 
-- Every test in the test plan exists and passes under `pytest` on Python 3.13, with no Claude Code session and no network.
-- Every test names the REQ or NFR it checks, in its name or docstring (NFR-010).
-- The whole suite is still green, and the code uses nothing Python 3.12 lacks (DEC-14).
-- Items created by SPEC-EPIC-1-01's tests now carry a creation entry; those tests still pass.
-- HIGH tier, gate 1: write this spec's tests and test data first, and show them to the owner for approval before writing any implementation code. For manual checks, show the fixtures and the written check steps. The tests must fail for the right reason before the code exists.
-- HIGH tier, gate 2: stop for the owner's approval of the implementation before committing.
+- All tests pass; no Claude Code session, no network.
+- Every test cites its REQ/NFR.
+- `grep -r "history" src/` shows no update or delete path; only append and read.
+- HIGH tier gate 1 and gate 2 apply.

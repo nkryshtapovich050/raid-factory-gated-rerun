@@ -1,20 +1,20 @@
-# EPIC-3-04 — Merge a proposal into an existing item
+# EPIC-3-04 — `raid flag` — grouped output and no-flags message
 
-**Epic:** EPIC-3 Flags and duplicates · **Covers:** REQ-024 · **Size:** M · **Build order:** 21 of 25
-**Depends on:** EPIC-3-03, EPIC-5-02, EPIC-2-03 · **Open questions:** none
+**Epic:** EPIC-3 Flags & Alerts · **Covers:** REQ-012 (complete command) · **Size:** S · **Build order:** 21 of 25
+**Depends on:** EPIC-3-01, EPIC-3-02, EPIC-3-03
 
-**Story:** As a delivery manager, I want to merge a repeated proposal into the item that already exists, so that the log shows one item with all the places it was raised.
+**Story:** As a delivery manager, I want all flagged items grouped by category and a clear message when there are none, so that the output is easy to scan and act on.
 
 ## Acceptance criteria
 
-1. Given R-001 shown as a likely duplicate, when I choose merge, then the log still has exactly one Risk, R-001 has gained the proposal's source excerpt and source date in addition to its own, and R-001's history has a new entry recording the merge.
-2. Given R-001 with owner "Priya Nair" and severity High, and a proposal with an empty owner and severity Low, when I choose merge, then R-001 still has owner "Priya Nair" and severity High, and its title and due date are unchanged.
-3. Given R-001 shown as a likely duplicate, when I choose keep separate and accept, then the proposal becomes R-002 and R-001 is unchanged.
-4. Given R-001 shown as a likely duplicate, when I reject the proposal, then the log is unchanged.
-5. Given Closed R-001 shown as a likely duplicate, when I choose merge, then before I confirm I am told that R-001 is Closed and that merging will reopen it.
-6. Given that warning, when I confirm on 2026-10-10 as "Sean Murphy", then R-001 is Open, it has gained the proposal's source, and its history has a merge entry and a reopening entry with the reason "reopened by merge of a new proposal", the date 2026-10-10 and the name "Sean Murphy".
-7. Given that warning, when I do not confirm, then R-001 is still Closed with no new source or history entry, and the proposal is still awaiting my decision.
+1. Given a log with items in all three flag states (stale: R-001, overdue: D-001, unowned: R-002), when `raid flag` is run, then the output has three labeled sections: "Unowned", "Overdue", and "Stale (no update in 14+ days)", each containing the appropriate item(s).
+
+2. Given a log where no item qualifies for any flag category, when `raid flag` is run, then the output says "No items require attention" and the exit code is 0.
+
+3. Given an item that is both overdue AND stale (e.g. past its due date AND last updated 20 days ago), when `raid flag` is run, then it appears in both the "Overdue" and "Stale" sections.
+
+4. Given an item that is both overdue AND unowned, then it appears in both the "Overdue" and "Unowned" sections.
 
 ## Notes
 
-Merging into a Closed item reopens it, by decision DEC-22. Raised from S to M for the confirm step and the reopening. The existing item's title, owner, severity and due date are kept on merge (decision DEC-15). An item holds a list of sources, so the merged excerpt sits beside the original (architecture section 5).
+Items can appear in multiple flag sections simultaneously. The exit code is 0 whether or not items are flagged — the purpose is informational, not a build-breaking error signal.

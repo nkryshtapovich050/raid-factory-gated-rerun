@@ -1,17 +1,20 @@
-# EPIC-3-01 — Flag unowned and overdue items
+# EPIC-3-01 — `raid flag` — stale items (not updated in 14+ days)
 
-**Epic:** EPIC-3 Flags and duplicates · **Covers:** REQ-025, REQ-026 · **Size:** S · **Build order:** 18 of 25
-**Depends on:** EPIC-2-03 · **Open questions:** none
+**Epic:** EPIC-3 Flags & Alerts · **Covers:** REQ-012(c) · **Size:** S · **Build order:** 18 of 25
+**Depends on:** EPIC-2-03
 
-**Story:** As a delivery manager, I want items with no owner or a missed due date pointed out, so that I can fix them before the client asks.
+**Story:** As a project manager, I want items that have not been updated in two weeks to be flagged, so that old risks do not quietly rot without anyone noticing.
 
 ## Acceptance criteria
 
-1. Given 3 open items of which only R-002 has an empty owner, when I run `raid flag`, then exactly R-002 is flagged "unowned".
-2. Given today is 2026-10-10 and open items due 2026-10-09, due 2026-10-10 and with no due date, when I run `raid flag`, then only the first is flagged "overdue".
-3. Given a Closed item with an empty owner and a due date of 2026-10-01, when I run `raid flag` on 2026-10-10, then it is not flagged.
-4. Given a log where nothing qualifies, when I run `raid flag`, then a message says there are no flags and the exit code is zero.
+1. Given today is 2026-10-29 and item R-001 has `last_updated: 2026-10-14` (15 days ago) and `status: Open`, when `raid flag` is run, then R-001 appears with a "stale" label.
+
+2. Given today is 2026-10-29 and item A-001 has `last_updated: 2026-10-16` (13 days ago) and `status: Open`, when `raid flag` is run, then A-001 does not appear as stale (14 days is the boundary; stale means strictly more than 14 days).
+
+3. Given item I-001 has `last_updated: 2026-10-01` (28 days ago) and `status: Closed`, when `raid flag` is run, then I-001 does not appear as stale (Closed items are excluded from all flag categories).
+
+4. When `raid flag` runs, then `raid-log.json` is byte-identical before and after.
 
 ## Notes
 
-Closed items are excluded by assumption A-4.
+`last_updated` is set by `raid update` and `raid close` (EPIC-2-03, EPIC-2-04). For a newly accepted item, `last_updated = raised_date`. Stale boundary: strictly greater than 14 calendar days. The EPIC-3-04 story adds the grouped output format.

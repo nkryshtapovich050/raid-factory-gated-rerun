@@ -1,18 +1,20 @@
-# EPIC-2-05 — Check note on assumptions, waiting-on party on dependencies
+# EPIC-2-05 — `raid add` — manual item entry without pending.json
 
-**Epic:** EPIC-2 Log management · **Covers:** REQ-021, REQ-022 · **Size:** S · **Build order:** 15 of 25
-**Depends on:** EPIC-1-03, EPIC-2-02, EPIC-2-06 · **Open questions:** none
+**Epic:** EPIC-2 Log Management · **Covers:** REQ-007 · **Size:** S · **Build order:** 15 of 25
+**Depends on:** EPIC-1-01, EPIC-2-02
 
-**Story:** As a delivery manager, I want every assumption to say how we will check it and every dependency to say who we are waiting on, so that they do not sit in the log forever.
+**Story:** As a delivery manager, I want to add an item directly when it did not come from notes, so that the log is complete even when I hear something verbally.
 
 ## Acceptance criteria
 
-1. Given the Assumption proposal "Legacy ERP export will be available in CSV", when I accept it with the note "Confirm format with the ERP vendor", then viewing A-001 shows that note.
-2. Given the Dependency proposal "Acme finance year-end close", when I accept it with waiting-on "Acme finance team", then viewing D-001 shows that party.
-3. Given A-001, when I update its check note, then the new note is stored and one history entry is added.
-4. Given an Assumption proposal, when I accept it and give no check note, then it is not accepted and is still awaiting my decision.
-5. Given an Assumption proposal, when I accept it with a note and the validation date 2026-10-20, then viewing A-001 shows 2026-10-20; given I skip the date, then A-001 is accepted with no validation date.
+1. Given `raid add --type Risk --title "Key analyst on leave in November" --owner "Sean Murphy" --severity Medium --description "Acme key analyst unavailable for UAT in November"`, then the item is stored with a system-assigned ID (e.g. R-002 if R-001 exists), `raised_date: today`, and `source_excerpt: "manually added"`.
+
+2. Given `raid add` without `--owner`, then the command prompts for an owner; if "Lena Chen" is entered, the item is created with `owner: "Lena Chen"`; if nothing is entered, the command exits with code 1 and the log is unchanged.
+
+3. Given the item added in criterion 1, when `raid show` is called on it, then `source_excerpt` is exactly `"manually added"`.
+
+4. Given `raid add --type Dependency --title "Waiting on legal sign-off" --owner "Sean Murphy" --severity High --description "..."`, then the item receives the next available Dependency ID (e.g. D-001 if no Dependencies exist yet).
 
 ## Notes
 
-The check note is mandatory and the validation date optional, by decision DEC-21.
+`source_excerpt` is set to the literal string `"manually added"` — not prompted (ASS-06 confirmed). The same field validation and owner requirement from `raid review` apply (REQ-007). Duplicate detection is not run for `raid add`; the manager is assumed to know the item is new.

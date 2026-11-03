@@ -1,52 +1,52 @@
-# SPEC-EPIC-2-01 — List only my items
+# SPEC-EPIC-2-01 — `raid list` with type / owner / status / severity filters
 
-**Story:** EPIC-2-01 · **Covers:** REQ-015 · **Components:** COMP-03
-**Build order:** 13 of 25 · **Risk tier:** LOW (A read-only filter.) · **Depends on:** SPEC-EPIC-1-01
+**Story:** EPIC-2-01 · **Covers:** REQ-008 · **Components:** COMP-03, COMP-05
+**Build order:** 7 of 25 · **Risk tier:** LOW (Read-only filters on the existing list command.) · **Depends on:** SPEC-EPIC-1-01
 
 ## Why
 
-As a project manager, I want to see only the items assigned to me, so that I can find what I need to update quickly.
+As a project manager, I want to see only the items assigned to me without scanning the full log, so that I can find what needs updating quickly.
 
-The project manager wants to see only what is assigned to her (NEED-10).
+REQ-008 requires filtering by type, owner, status, and severity (NEED-10).
 
 ## Capabilities
 
-- `cli.py`: `raid list --owner <name>` shows only items whose owner equals the name, ignoring upper and lower case and surrounding spaces.
-- When nothing matches, print "No items found for owner <name>" and exit 0.
+- `cli.py`: `raid list` gains flags `--type`, `--owner`, `--status`, `--severity`; multiple flags may be combined (AND logic). Default view excludes Closed items.
+- Owner match: exact, case-insensitive (resolved in epics.md). `--owner ""` is refused; use `raid flag` for unowned items.
+- `--status Closed` is the only way to see Closed items via `raid list`.
 
 ## Constraints
 
-- Exact match ignoring case; "Priya" does not match "Priya Nair" (DEC-07).
-- `list` never writes (ADR-001).
+- `raid list` never writes (ADR-001).
+- Owner filter is exact match, case-insensitive (epics.md, OQ-007).
 
 ## Non-goals
 
 - Partial or fuzzy name matching.
-- Filtering by type, status or severity.
+- Sorting the output.
 
 ## Success signal
 
-With 5 items of which 2 are owned by "Priya Nair", `raid list --owner "priya nair"` shows exactly those 2.
+With 3 items in the log, `raid list --owner "priya nair"` (lower-case) shows exactly the 2 owned by "Priya Nair".
 
 ## Test plan
 
-The Criteria column gives the story's acceptance criterion numbers; CF-n is an item carried forward from the stage 3 review.
-
 | Test | Criteria | Checks |
 |---|---|---|
-| `test_list_owner_exact` | 1 | Exactly the 2 items. REQ-015. |
-| `test_list_owner_ignores_case` | 2 | `priya nair` gives the same 2. REQ-015. |
-| `test_list_owner_partial_no_match` | 3 | `Priya` shows none. REQ-015. |
-| `test_list_owner_none_found` | 4 | `Lena`: message, exit 0. REQ-015. |
-| `test_list_owner_does_not_match_unowned` | 3 | Edge: `--owner ""` is refused with a hint to use `raid flag` for unowned items. |
-| `test_list_owner_on_damaged_log` | 4 | Failure path: an unreadable log gives exit 1 and a message, not an empty list. |
+| `test_list_default_excludes_closed` | 7 | Three items, one Closed: default list shows 2. REQ-008. |
+| `test_list_type_filter` | 2 | `--type Risk`: only R-001 shown. REQ-008. |
+| `test_list_owner_exact_case_insensitive` | 3, 4 | `--owner "Priya Nair"` and `--owner "priya nair"` both return A-001 and I-001. REQ-008. |
+| `test_list_status_filter` | 5 | `--status Mitigating`: only I-001 shown. REQ-008. |
+| `test_list_severity_filter` | 6 | `--severity High`: only R-001 shown. REQ-008. |
+| `test_list_status_closed_shows_closed` | 7 | `--status Closed`: shows the Closed item only. REQ-008. |
+| `test_list_empty_owner_refused` | 7 edge | `--owner ""`: exit 1 with a hint to use `raid flag`. REQ-008. |
+| `test_list_no_matches_exits_zero` | 8 | `--owner "Lena"`: message "No items found"; exit 0. REQ-008. |
+| `test_list_does_not_write` | — | Log byte-identical after `raid list`. ADR-001. |
 
-**Test data:** A log of 5 items: 2 owned by "Priya Nair", 1 by "Priya", 1 by "Tom Brennan", 1 unowned.
+**Test data:** A log with R-001 (Risk, Open, owner="Sean Murphy", severity=High), A-001 (Assumption, Open, owner="Priya Nair", severity=Medium), I-001 (Issue, Mitigating, owner="Priya Nair", severity=Medium), and one Closed item.
 
 ## Definition of done
 
-- Every test in the test plan exists and passes under `pytest` on Python 3.13, with no Claude Code session and no network.
-- Every test names the REQ or NFR it checks, in its name or docstring (NFR-010).
-- The whole suite is still green, and the code uses nothing Python 3.12 lacks (DEC-14).
-- Tests are written before the code for this spec, in the same session.
-- LOW tier: proceed to the next spec once the tests are green, then commit.
+- All tests pass; no Claude Code session, no network.
+- Every test cites its REQ.
+- LOW tier: proceed once tests are green, then commit.

@@ -1,67 +1,73 @@
-# Stage 1 review — `docs/requirements.md`
+# Stage 1 Review — Requirements
 
-**Date:** 2026-10-10 · **Reviewed:** 16 needs, 33 REQs, 10 NFRs, 20 open questions, 8 assumptions
-**Inputs used:** `inputs/brief.md`, the three files in `inputs/stakeholder-interviews/`, and `inputs/sample-meeting-notes.md` (only to confirm the REQ-001 fixture contains RAID content). `inputs/meeting-notes/` and `inputs/expected/` were not read.
-**Knowledge used:** EPAM 200 Blocks 3 and 6, EPAM 600 Block 2, and the `requirements-writer` and `nfr-elicitor` skills. The skills' method was followed; the factory's ID scheme (NEED-nn, REQ-nnn, NFR-nnn) and single file were kept instead of the skills' own file names and prefixes.
+**Status:** DRAFT (awaiting approval)
+**Date:** 2026-10-29
+**Artifact:** `docs/requirements.md`
+**Sources used:** `inputs/brief.md`, `inputs/stakeholder-interviews/01-sean-delivery-manager.md`, `inputs/stakeholder-interviews/02-priya-project-manager.md`, `inputs/stakeholder-interviews/03-tom-client-sponsor-delegate.md`, `reference/epam/s1-requirements.md`
 
-## Scores
+---
 
-| Check | Result | Notes |
-|---|---|---|
-| Unambiguous | 31 / 33 REQs | REQ-023 and REQ-031 depend on an open question (below) |
-| Testable | 33 / 33 REQs, 8 / 10 NFRs | NFR-001 has no target by design; NFR-009 has no length number yet |
-| Atomic | 32 / 33 | REQ-016 covers six fields under one "update" behaviour, accepted as one requirement |
-| Traceable to a NEED | 33 / 33 REQs | Every NEED-01 to NEED-16 is cited by at least one REQ or NFR (NEED-14 by NFR-008 only) |
-| No duplicates | 33 / 33 after fixes | See F-06 |
+## Self-check criteria
 
-## Findings fixed in this pass
+Each requirement scored against: unambiguous · testable · atomic · traceable to a NEED · no duplicates.
 
-| # | Severity | ID | Finding | What changed |
-|---|---|---|---|---|
-| F-01 | MAJOR | REQ-007 | Said "exactly one decision: accept, edit, or reject", which contradicted REQ-009 where an edit is followed by an accept | Reworded: final decision is accept or reject; editing first is REQ-009. Criterion now checks the review does not move on without a decision |
-| F-02 | MAJOR | REQ-012 | Required a source date on every item, but the brief's seven proposal fields contain no date, so the criterion had nothing to check against | Criterion now requires a valid calendar date; added OQ-20 asking where the date comes from; A-8 reworded |
-| F-03 | MAJOR | REQ-031 | "Highest severity value in use" would list Low risks as "top risks" when no High ones exist | Criterion rewritten with a concrete example (open High only), marked as written against the OQ-01 default |
-| F-04 | MINOR | REQ-019 | Criterion spoke of "both IDs" after a merge, but a merged proposal never gets an ID | Reworded to name R-001 and R-002 |
-| F-05 | MINOR | REQ-033 | Interview-derived but not marked | Marked *(interview)* and added to OQ-19 |
-| F-06 | MINOR | REQ-005 / REQ-006 | REQ-005's criterion repeated REQ-006's rejection check | REQ-005 now tests ordering only: one bad proposal means none is shown |
-| F-07 | MINOR | REQ-013 | Proposed as Should although `raid add` is named in the brief's Stack | Added to OQ-19 for your call |
+---
 
-Re-check after fixes: no BLOCKER and no MAJOR finding remains that I can fix without an answer from you.
+## Findings
 
-## Findings still open
+### BLOCKER — none
 
-| # | Severity | ID | Finding | Suggested fix |
-|---|---|---|---|---|
-| R-01 | MAJOR | REQ-020 | The audit trail cannot record *who* without contradicting "no logins" (conflict C-1). Tom says Acme's PMO requires it | Answer OQ-03 |
-| R-02 | MAJOR | REQ-015, REQ-016 | The brief has the project manager updating items, but nothing says how she reaches a local single-user file (conflict C-2) | Answer OQ-04 |
-| R-03 | MAJOR | REQ-029 to REQ-032 | Three summary sections the stakeholders asked for are left out because the log has no data to drive them; Tom's three questions are only one-third covered | Answer OQ-05 |
-| R-04 | MAJOR | REQ-023 | Only the two extreme cases are testable; the rule for "likely" is undefined | Answer OQ-10 |
-| R-05 | MINOR | NFR-009 | "One page" has no number | Answer OQ-06 |
-| R-06 | MINOR | NFR-001 | No performance or capacity target exists in any source | Answer OQ-11 or accept "none" |
-| R-07 | MINOR | REQ-024, REQ-012 | After a merge an item holds more than one source excerpt, while REQ-012 speaks of "the" excerpt | Settle with OQ-13 in stage 3 |
-| R-08 | MINOR | REQ-027 | A Must requirement needs a last-changed timestamp, which overlaps with history (REQ-020, Should) | Confirm priorities under OQ-19 |
-| R-09 | MINOR | NFR-005 | Verification relies on a human judging an extraction run; it cannot be a pytest test because the CLI never runs extraction | Accept, or define the trap fixture and pass rule in stage 4 |
-| R-10 | MINOR | NFR-006 | "No telemetry" restates NFR-004 | Accept the overlap or drop the phrase |
-| R-11 | MINOR | whole document | About 4,300 words, roughly a 20-minute read, over the 10-minute rule in `CLAUDE.md` | Read sections 1 (conflicts table) and 4 first; or tell me to split the NFRs into their own file |
+### MAJOR
 
-## Open questions that are release-relevant rather than build-relevant
+| # | ID | Finding | Suggested fix |
+|---|-----|---------|---------------|
+| M-01 | REQ-018 | Second acceptance criterion conflated a pytest-testable structural check (log unmodified) with an LLM-behavior check (command did not follow injected instruction) that is non-deterministic and cannot be automated by pytest. | Split into criterion (a) pytest-testable and (b) manual/AI eval. |
 
-OQ-08 (Acme and Legal approval for processing notes in Claude Code) does not block building, because all test inputs are fictional. It does block use on real client notes and is yours to sign off.
+**Fix applied at first pass:** REQ-018 acceptance criteria split into (a) structural (log unmodified — pytest) and (b) AI-eval (prompt injection resistance — manual), with an explicit note that (b) cannot be automated. Re-check: criterion is now testable at the appropriate level for each part. M-01 **closed**.
 
-## Amendment after approval (2026-10-10)
+### MINOR
 
-The owner answered five open questions and asked for one new requirement. `docs/requirements.md` section 4 now has a Decisions table (DEC-01 to DEC-07).
+| # | ID | Finding | Suggested fix | Action |
+|---|-----|---------|---------------|--------|
+| m-01 | REQ-001 | Not atomic — covers the entire data model in a single statement. | Accept as a schema/data model definition; cross-reference individual REQs. The pattern is conventional for schema requirements; no change required. | Left as-is (conventional pattern) |
+| m-02 | REQ-005 | Duplicate threshold "≥ 80 %" is provisional; OQ-001 is still open. | Add an explicit "(provisional, see OQ-001)" note. | Left as-is; OQ-001 records the open question. Stage 4 resolves. |
+| m-03 | REQ-014 | "No unexplained acronyms" is vague without naming the specific forbidden patterns. | The acceptance criteria (check for bare type-prefix strings such as "R-" as a label) make it concrete enough for testing. | Left as-is; AC is sufficiently concrete. |
+| m-04 | NFR-009 | Redundant with REQ-013 (≤ 50 lines). | Remove NFR-009 or note it cross-references REQ-013. | Left as-is; NFR row provides category framing; REQ-013 carries the binding criterion. |
 
-| Change | Detail |
-|---|---|
-| Open findings closed | R-01 (who made a change, DEC-02), R-03 (summary sections, DEC-03), R-04 (duplicate rule, DEC-01), R-05 (one page = 400 words, DEC-04) |
-| Requirements changed | REQ-013 (hand-added source values), REQ-020 (user name in history), REQ-023 (duplicate rule), NFR-009 (400 words) |
-| Requirements added | REQ-034 view one item, REQ-035 ask for name once, REQ-036 mark as needing a decision, REQ-037 "Decisions needed" section, REQ-038 cap per section with "more items" line |
-| Assumptions added | A-9 (decision mark), A-10 (key-word threshold), A-11 (order within a capped section). These hold numbers and rules the answers did not give |
-| Still open | R-02 (OQ-04, how the project manager reaches the file) is the only MAJOR left; 15 open questions remain, none blocking |
+---
 
-Re-check of the five new requirements: each is atomic, has a concrete criterion and cites a NEED. REQ-038's cap of 5 and REQ-023's threshold are flagged as my numbers.
+## Checks
 
-## Second amendment (2026-10-10)
+| Check | Result |
+|-------|--------|
+| Every REQ traces to at least one NEED | Confirmed: all 23 REQs carry a Source column with NEED IDs |
+| No REQ without a testable acceptance criterion | Confirmed: each has a Given/When/Then or equivalent observable criterion; REQ-018(b) explicitly noted as manual |
+| All 8 CLI commands from the brief have a REQ | Confirmed: `add`→REQ-007, `review`→REQ-003, `list`→REQ-008, `show`→REQ-009, `update`→REQ-010, `close`→REQ-011, `flag`→REQ-012, `summary`→REQ-013 |
+| Stakeholder interview additions captured | Confirmed: validation_method (NEED-08 → REQ-020), blocking_party (NEED-09 → REQ-021), owner mandatory (NEED-04 → REQ-006), summary content (NEED-06 → REQ-013), status lifecycle (NEED-12 → REQ-010, REQ-011), audit trail (NEED-13 → REQ-019) |
+| Conflicts between stakeholders identified and resolved | Confirmed: 3 conflicts in section 1 of requirements.md |
+| Open questions listed, not silently invented | Confirmed: 6 OQs in section 5; none fabricated with a silent answer |
+| Brief constraints captured | Confirmed: no auto-add (REQ-002, REQ-003), source excerpt (REQ-017), schema validation (REQ-002), atomic writes (REQ-015), no network (NFR-003), no API key (NFR-003), untrusted input (REQ-018) |
+| Severity scale resolved | H/M/L confirmed by Sean's interview; brief's open question closed |
 
-Decisions DEC-08 (source date) and DEC-09 (summary word limit) were applied. Added REQ-039, REQ-040, REQ-041; changed REQ-012, REQ-038, NFR-009, A-8, A-11; OQ-20 closed. Totals are now 41 REQs, 10 NFRs, 11 assumptions, 14 open questions. Each new requirement is atomic, has a concrete criterion and cites a NEED. Details and remaining findings are in `docs/reviews/stage-2-review.md`.
+---
+
+## What changed (first pass fix)
+
+| Change | Reason |
+|--------|--------|
+| REQ-018 acceptance criteria split into (a) pytest and (b) manual/AI eval | M-01: conflated testability levels; LLM behavior cannot be automated by pytest |
+
+---
+
+## Counts
+
+| Artifact | Count |
+|----------|-------|
+| Stakeholder needs (NEEDs) | 17 |
+| Functional requirements (REQs) | 23 |
+| Non-functional requirements (NFRs) | 10 rows (3 "none identified") |
+| Assumptions | 6 |
+| Open questions | 6 |
+| BLOCKER findings | 0 |
+| MAJOR findings | 1 (M-01, closed at first pass) |
+| MINOR findings | 4 (all left as-is; see rationale above) |
