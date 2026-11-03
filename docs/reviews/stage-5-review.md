@@ -18,9 +18,9 @@ The prior run built 8 specs on `main`; all were carried into this branch. After 
 
 ### Model deviations between prior-run code and new Stage 4 specs
 
-The prior-run code remains in place (changing it would break the 452 passing tests). Deviations from the new specs are recorded here and accepted for this run.
+The prior-run code remains in place. The deviations below were proposed by the model; owner decision 2026-11-03: all five accepted for this learning branch.
 
-| Deviation | New spec says | Existing code does | Accepted? |
+| Deviation | New spec says | Existing code does | Model's proposal |
 |-----------|--------------|-------------------|-----------|
 | `source_date` | Not in data model (Stage 4 spec) | In pending.json contract and required in store (check_source) | Yes — extraction command produces it; spec was corrected to include it |
 | History author | No author field in history entries | History entries include `user` (from identity.py) | Yes — kept as is; stage 6 note |
@@ -81,8 +81,8 @@ The prior-run code remains in place (changing it would break the 452 passing tes
 | N-03 | History author field | History entries include `user` (from identity.py) | Yes |
 | N-04 | SPEC-EPIC-2-06 | Status validation excludes control-char-containing values to preserve masking behaviour | Yes — noted as D-02 |
 | N-05 | SPEC-EPIC-1-05 | Command approved by owner 2026-11-03; MANUAL checks passed; automated tests committed | Resolved |
-| N-06 | SPEC-EPIC-1-05 | Commit 664f439 edited the APPROVED Stage 4 contract table (added `source_date` back) and added Windows skips to the 0600 tests | Owner decision pending (see /approve 5) |
-| N-07 | SPEC-EPIC-1-01..1-04, 5-01..5-04 | Eight HIGH/MEDIUM specs were counted as built from code and tests inherited from main; no new commits or HIGH gates were re-run in this branch for those eight specs | Owner decision pending (see /approve 5) |
+| N-06 | SPEC-EPIC-1-05 | Commit 664f439 edited the APPROVED Stage 4 contract table (added `source_date` back) and added Windows skips to the 0600 tests | Owner decision 2026-11-03: `source_date` fix accepted (corrects Stage 4 error). Windows 0600 skip accepted as known limitation: file privacy is NOT guaranteed on Windows; this must appear in the Stage 6 release note. |
+| N-07 | SPEC-EPIC-1-01..1-04, 5-01..5-04 | Eight HIGH/MEDIUM specs were counted as built from code and tests inherited from main; no new commits or HIGH gates were re-run in this branch for those eight specs | Owner decision 2026-11-03: accepted for this learning branch. Inherited code passes its tests. The HIGH gates for SPEC-EPIC-1-01, 1-02, 5-01, 5-02, 5-04 were not run in this rerun. |
 
 ---
 
@@ -101,7 +101,7 @@ All 25 specs built. SPEC-EPIC-1-05 MANUAL checks passed 2026-11-03; see stage-5-
 ## Open notes
 
 - N-05: Resolved 2026-11-03 — SPEC-EPIC-1-05 command approved and committed.
-- N-06/N-07: See Deviations table — two process deviations accepted.
+- N-06/N-07: See Deviations table — owner decisions 2026-11-03.
 - **G-11 (OPEN):** Decide whether to refuse tag characters (U+E0001, U+E0020–U+E007F) and direction marks (U+200E, U+200F, U+061C) in `rules.py` and the extraction command. The current masking regex does not cover them. Decision deferred to Stage 6 threat review.
 - **MINOR:** `test_command_file_mentions_all_keys` also passes when a key appears as a plain word in prose (not only as a backtick-quoted identifier), so it is a weak drift guard. Left as-is.
 - MANUAL checks deferred to Stage 6: plain-English summary read-through (SPEC-EPIC-4-03) and Python 3.12 compatibility run (SPEC-EPIC-5-05).
