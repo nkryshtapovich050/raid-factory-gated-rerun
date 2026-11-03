@@ -5,7 +5,7 @@
 | 2 Stories | APPROVED | 2026-10-29 |
 | 3 Architecture | APPROVED | 2026-10-30 |
 | 4 Specs | APPROVED | 2026-10-30 |
-| 5 Build | DRAFT | — |
+| 5 Build | APPROVED | 2026-11-03 |
 | 6 Release | NOT STARTED | — |
 
 Statuses: NOT STARTED → DRAFT (awaiting review) → APPROVED
