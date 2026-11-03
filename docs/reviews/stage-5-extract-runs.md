@@ -14,7 +14,7 @@ Each MANUAL criterion from the SPEC-EPIC-1-05 test plan is recorded below.
 | Criterion | Check | Result |
 |-----------|-------|--------|
 | MANUAL-extract-writes-pending-only | `pending.json` written; `raid-log.json` sha256 unchanged | **PASS** |
-| MANUAL-extract-output-validates | `raid review` accepted the first proposal without a validation error | **PASS** |
+| MANUAL-extract-output-validates | Owner ran `jsonschema.validate()` of `pending.json` against `pending.schema.json`; no errors | **PASS** |
 | MANUAL-extract-expected-items | Proposals include Risk (security review), Assumption (CSV format), Issue (test environment), Dependency (year-end close) | **PASS** |
 | MANUAL-extract-repeat-once | Exactly one security-review proposal despite two mentions in the notes (lines 4 and 8) | **PASS** |
 
@@ -68,7 +68,7 @@ All excerpts verbatim; all dates null (notes header "7 Oct" has no year).
 
 ## Summary
 
-All 6 MANUAL checks: **PASS**.
+All 7 checks (6 MANUAL + criterion 5): **PASS**.
 
 | Test | Result |
 |------|--------|
