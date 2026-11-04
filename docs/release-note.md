@@ -1,6 +1,6 @@
 # Release note — RAID Log Manager 0.1.0, full build (`learn/full-rerun`)
 
-**Status:** DRAFT for the owner · **Date:** 2026-11-03 · **Commit:** e3eeae9 (Stage 5 approved)
+**Status:** Demo build, not for distribution (owner decision R-04, 2026-11-04). Release condition (dependency scan) not met. · **Date:** 2026-11-03 · **Commit:** e3eeae9 (Stage 5 approved)
 **Tested on:** Python 3.14 on Windows, 552 passed, 2 skipped. **Not run on Python 3.12 (the declared minimum) this session.**
 **Upstream:** `docs/specs/` (all 25), `docs/task-dag.md`, `docs/reviews/stage-5-review.md`, `docs/threat-review.md`
 
@@ -54,7 +54,7 @@ Run from a project folder. The README section "Using the tool" has full detail.
 3. Claude reads the notes and writes `pending.json` with candidate RAID items.
 4. Run `raid review` to decide each proposal.
 
-**Important:** `/raid-extract` must NOT be used on real client notes until OQ-08 is resolved — the owner must confirm the client has approved their notes being processed in an AI session.
+**Important:** `/raid-extract` must NOT be used on real client notes until OQ-08 is resolved — the owner must confirm the client has approved their notes being processed via AWS Bedrock (CodeMie integration).
 
 ## How the NFRs were verified
 
@@ -67,15 +67,15 @@ Suite run 2026-11-03, Python 3.14 on Windows, 552 passed, 2 skipped.
 | NFR-003 accepted items never lost | `test_spec_epic_5_01.py`: 27 command sequences, interrupted review, the save guard | Passed, with the limit in G-03(a) |
 | NFR-004 no network, no API key | `test_boundaries.py`: suite run with sockets blocked; import check of `src/`; commands run with no key set. Imports also checked by AST scan 2026-11-03 | Passed |
 | NFR-005 notes as data, never instructions | MANUAL criterion 5: injection line not followed in `/raid-extract` run (stage-5-extract-runs.md) | Passed (behavioral; G-16 unsettled — see Known limitations) |
-| NFR-006 data stays in local files | `test_boundaries.py`: no write outside the project folder; mode 0600 on POSIX | Passed on POSIX. **File privacy is NOT guaranteed on Windows** (N-06, owner decision 2026-11-03) |
+| NFR-006 data stays in local files | `test_boundaries.py`: no write outside the project folder; mode 0600 on POSIX | POSIX tests exist; not run this session (Windows only, skipped). **File privacy is NOT guaranteed on Windows** (N-06, owner decision 2026-11-03) |
 | NFR-007 history is append-only | `test_spec_epic_5_02.py` | Passed |
-| NFR-008 weekly update under 5 minutes | MANUAL plain-English read of `raid summary` output — **not run this session; deferred** | Not verified |
-| NFR-009 summary ≤ 50 lines | `test_spec_epic_4_03.py`: 100-item log ≤ 50 lines | Passed (automated); plain-English read deferred (NFR-008) |
+| NFR-008 weekly update under 5 minutes | MANUAL timed walkthrough of weekly update — **not run this session; deferred** | Not verified |
+| NFR-009 summary ≤ 50 lines, plain-English | `test_spec_epic_4_03.py`: 100-item log ≤ 50 lines; owner plain-English read 2026-11-04 | Passed (automated); owner plain-English read 2026-11-04: **PASS** |
 | NFR-010 Python 3.12 or later, no Claude session | Declared minimum in `pyproject.toml`; suite passes from fixture files without a Claude session | Passed on Python 3.14. **Not run on Python 3.12 this session** |
 
 ## Known limitations
 
-**File privacy is NOT guaranteed on Windows.** The 0600 file-mode tests are skipped on Windows (SPEC-EPIC-5-04, N-06, owner decision 2026-11-03). On POSIX systems (Linux/macOS) mode 0600 is set and covered by tests. A data file created before the 0600 fix keeps its old mode until the tool next writes it. The name file is written once only, so an old one stays as it was.
+**File privacy is NOT guaranteed on Windows.** The 0600 file-mode tests are skipped on Windows (SPEC-EPIC-5-04, N-06, owner decision 2026-11-03). On POSIX systems (Linux/macOS) mode 0600 is set; POSIX tests exist; not run this session (Windows only, skipped). A data file created before the 0600 fix keeps its old mode until the tool next writes it. The name file is written once only, so an old one stays as it was.
 
 **The log is not tamper-evident (F-03, owner decision 2026-10-11 as a documented design limit).** The history is append-only against the tool. Someone who edits `raid-log.json` by hand can change a field, a status, or the history, and the tool will not notice as long as the file is still a well-formed log.
 
@@ -87,9 +87,9 @@ Suite run 2026-11-03, Python 3.14 on Windows, 552 passed, 2 skipped.
 
 **Release condition not yet met:** a dependency scan, starting with pinning the transitive packages `jsonschema` pulls in (`attrs`, `jsonschema-specifications`, `referencing`, `rpds-py`), before anyone else gets this build.
 
-**OQ-08 open:** client approval for notes in an AI session. `/raid-extract` must not be used on real client notes until resolved.
+**OQ-08 open:** client approval for notes processed via AWS Bedrock (CodeMie integration). `/raid-extract` must not be used on real client notes until resolved.
 
-**NFR-008 and plain-English check:** not verified this session.
+**NFR-008 (timed weekly-update walkthrough):** not verified this session. **NFR-009 (plain-English read of `raid summary`):** owner read 2026-11-04: **PASS**.
 
 **Python 3.12:** not tested this session (Python 3.14 on Windows only).
 
@@ -113,4 +113,4 @@ Suggestions only; scope is the owner's call.
 3. Confirm G-16 (whether `allowed-tools` technical enforcement is sufficient).
 4. Resolve OQ-08 before using `/raid-extract` on real client notes.
 5. Run the tool on Python 3.12 and record the result.
-6. Do the MANUAL plain-English read of `raid summary` output (NFR-008/NFR-009).
+6. Complete the timed weekly-update walkthrough (NFR-008). Plain-English read of `raid summary` (NFR-009) done by owner 2026-11-04: **PASS**.

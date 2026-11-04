@@ -71,7 +71,7 @@ Everything is a local file in the project folder. There is no server, no databas
 | TH-07 | The tool or a dependency sends data out, or a dependency is compromised | Classical: exfiltration, supply chain · Confidentiality · all data | C-11 to C-13 | `jsonschema` is pinned at 4.25.0; the packages it pulls in are not pinned. **No dependency scan was run** for either review. The socket block does not cover the one test that starts a child process, and a write to an absolute path outside the watched folder would not be seen | 1×4 = 4 Low |
 | TH-08 | An item's history names the wrong person | Classical: spoofing · Integrity · the audit history | None, by decision: the name is self-declared (ADR-005) | Anyone can type any name; a damaged `raid-config.json` is replaced without a word (G-06) | 2×2 = 4 Low |
 | TH-09 | Instructions hidden in notes make the extraction session write another file, run a command, or open the log | AI: OWASP LLM01 prompt injection, LLM06 excessive agency · Integrity, Confidentiality · the log, the project folder | C-23 (`allowed-tools` limit, prompt guard) | Behavioral compliance confirmed manually (MANUAL criterion 5). Technical enforcement of `allowed-tools` unconfirmed (G-16: owner decision pending). | 2×4 = 8 Medium |
-| TH-10 | Client or project data in notes is processed in an AI session (Claude Code + Claude API) | AI: OWASP LLM02 sensitive information disclosure · Confidentiality · meeting notes, client data | None in the Python tool | OQ-08 open: owner sign-off required before real notes are used with `/raid-extract` | 2×4 = 8 Medium |
+| TH-10 | Client or project data in notes is processed in an AI session (Claude Code + AWS Bedrock via CodeMie integration) | AI: OWASP LLM02 sensitive information disclosure · Confidentiality · meeting notes, client data | None in the Python tool | OQ-08 open: owner sign-off required before real notes are used with `/raid-extract` | 2×4 = 8 Medium |
 
 ## 3a. Characters left unmasked and unrefused
 
@@ -132,9 +132,9 @@ Two conditions from the 2026-10-11 decision remain open and require owner decisi
 
 | Condition | Status |
 |---|---|
-| G-11: decide whether to refuse tag characters and direction marks before the extraction command is used on real notes | **Owner decision pending** |
-| G-16: confirm whether `allowed-tools` is technically enforced by Claude Code | **Owner decision pending** |
-| OQ-08: confirm the client has approved their notes being processed in an AI session | **Owner decision pending** |
+| G-11: decide whether to refuse tag characters and direction marks before the extraction command is used on real notes | Owner decided 2026-11-04: deferred; `/raid-extract` used on fixture files only until G-11 is decided |
+| G-16: confirm whether `allowed-tools` is technically enforced by Claude Code | Owner decided 2026-11-04: recorded as unconfirmed |
+| OQ-08: confirm the client has approved their notes being processed via AWS Bedrock (CodeMie integration) | Owner decided 2026-11-04: client approval required for the Bedrock/CodeMie path before real notes are used |
 
 The condition "SPEC-EPIC-1-05 does not ship without SPEC-EPIC-1-06" from 2026-10-11: SPEC-EPIC-1-06 (type-specific fields) is built. That condition is satisfied in this build.
 
@@ -180,11 +180,14 @@ Import scan of `src/raid/` and secrets search also run at `94dcfb1` — no netwo
 2. The 13 open gaps in section 5 noted for that build. Owner decisions for the full-build gaps remain to be made where listed.
 3. Release condition not yet met: a dependency scan, starting with pinning the packages `jsonschema` pulls in (`attrs`, `jsonschema-specifications`, `referencing`, `rpds-py`), before anyone else gets the build.
 
-**Still the owner's to make:**
+**Owner decisions 2026-11-04:**
 
-1. **G-11:** Whether to refuse tag characters (U+E0001, U+E0020–U+E007F) and direction marks (U+200E, U+200F, U+061C). See section 3a.
-2. **G-16:** Whether `allowed-tools` technical enforcement is sufficient, or whether additional controls are needed for TH-09.
-3. **OQ-08:** Client approval before real notes are processed with `/raid-extract`.
-4. Release, once the dependency scan condition is met.
-5. The two Medium threats that remain after prior fixes: TH-04 (tampering) and TH-05 (plain-text files on Windows).
-6. TH-09 and TH-10 scores (2×4 = 8 Medium each): calibrate against the project's risk anchors.
+1. **G-11 / R-01:** Deferred. Until G-11 is decided, `/raid-extract` is used on fixture files only, never on real client notes.
+2. **G-16 / R-02:** Recorded as unconfirmed.
+3. **OQ-08 / R-03:** Client approval required for the Bedrock/CodeMie path before real notes are used.
+4. **R-04 (dependency scan):** This build is a demo build, not for distribution. Release condition remains unmet.
+5. **TH-04 / R-05:** Reaffirmed as known limitation (F-03 design limit, 2026-10-11).
+6. **TH-05 / R-06:** Reaffirmed as known limitation.
+7. **TH-09 / R-07:** Deferred. Until G-11 is decided, `/raid-extract` is used on fixture files only, never on real client notes.
+8. **R-08 (Windows file privacy):** Reaffirmed as known limitation.
+9. **R-09 (Python 3.12 / NFR-008):** Deferred. Python 3.12 run and timed walkthrough required before any real use.

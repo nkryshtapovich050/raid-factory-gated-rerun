@@ -97,7 +97,7 @@ _Added Stage 6 · 2026-11-03 · All 25 specs on `learn/full-rerun`_
 | SPEC-EPIC-5-01 | test_spec_epic_5_01.py | ✓ |
 | SPEC-EPIC-5-02 | test_spec_epic_5_02.py | ✓ |
 | SPEC-EPIC-5-03 | test_boundaries.py | ✓ |
-| SPEC-EPIC-5-04 | test_threat_review_findings.py (mode tests) | ✓ POSIX / skipped Windows |
+| SPEC-EPIC-5-04 | test_threat_review_findings.py (mode tests) | skipped on Windows; POSIX tests exist, not run this session |
 | SPEC-EPIC-5-05 | test_performance.py + test_spec_epic_5_05.py (identity) | ✓ |
 
 Verified 2026-11-03 on Python 3.14 Windows: 552 passed, 2 skipped. Not run on Python 3.12 this session.
