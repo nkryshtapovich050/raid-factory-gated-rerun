@@ -8,7 +8,7 @@ Read this first in a new chat. It is self-contained.
 - Problem: the traceability chain NEED → REQ → EPIC → STORY → SPEC → test exists only as markdown. The model's self-check missed a wrong cross-reference (SPEC-EPIC-1-05 Non-goals → SPEC-EPIC-1-06). `docs/traceability.md` disagrees with its sources (REQ-018 is missing NEED-02, REQ-001 lists 2 of 7 NEEDs, NFR-009 → NEED-14 is not in the requirements). Stage 6 only appended to it: `.claude/commands/stage-6-release.md` line 12 says "updated through SPEC → tests", which is ambiguous, and its self-check ignores traceability.
 - Team summary of that finding (English): `traceability-finding-stage6.md`, sitting in the previous chat's outputs folder. Ask the user for it if needed.
 
-## What exists: `tools/trace/` (untracked, not committed)
+## What exists: `tools/trace/`
 
 | File | Layer | Content |
 |---|---|---|
@@ -18,13 +18,15 @@ Read this first in a new chat. It is self-contained.
 | `trace.py` | runner | `--repo`, `--db` (default `out/trace.duckdb`), `--all`; writes `out/findings.csv`; exits 1 on any ERROR |
 | `README.md`, `.gitignore` (`out/`, `__pycache__/`) | | |
 
-Current result on `learn/full-rerun`: 27 ERROR, about 85 WARN, 1 INFO. Coverage: NEED→REQ 100%, REQ→STORY 97% (NFR-006 is mapped to no story, on purpose), STORY→SPEC 100%, planned test names that exist 106/164.
+Current result on `learn/full-rerun`: 27 ERROR, 82 WARN, 1 INFO. Coverage: NEED→REQ 100%, REQ→STORY 97% (NFR-006 is mapped to no story, on purpose), STORY→SPEC 100%, planned test names that exist 106/164.
 
 Verified by a 9-defect isolation matrix (a copy of the repo per defect, compared with the baseline). Each defect fired its own check, and fixing the 1-05 line removed C12.
 
 Key ERRORs: C01 dangling OQ-08 (release-note, threat-review, stage-6-review) and OQ-007 (EPIC-2-01, SPEC-2-01); REQ-035/040/041 in tests (numbering from the old run); C02 `test_summary_does_not_modify_log` cited as passing evidence in threat-review C-19/F-06 and stage-6-review F-06, but it does not exist; C10 traceability mismatches; C13: the "Covers" headers of 5 test files share no REQ with their spec (1-01, 1-03, 1-04, 5-02, 5-05).
 
 Important nuance: 1-05 → 1-06 is not dangling, because the target exists. Only the C12 word-overlap heuristic catches it, as a WARN.
+
+Another nuance: C02 and C08 compare test names only, so a renamed test looks missing. In the SPEC-EPIC-1-01 spot check (2026-11-12, test bodies read), 5 of the 7 "missing" tests have a counterpart under another name; 1 is only partly covered (accept both → R-001 and I-001), and 1 is not covered (test_suite_runs_from_fixtures checks fixtures and docstrings, not the unset API key or no network). Treat C02/C08 counts as an upper bound on real gaps and let a human decide per test: renamed, not written, or no longer needed. A test file written against different requirements than its spec is caught separately by C13 (header REQ IDs vs the spec's), which also checks IDs only, not whether the test content is right.
 
 ## Agreed design
 
