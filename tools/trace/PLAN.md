@@ -1,0 +1,68 @@
+# Handoff: traceability gate for the factory (approved plan, 2026-11-05)
+
+Read this first in a new chat. It is self-contained.
+
+## Context
+
+- Repo: `C:\raid-factory\raid-factory` (EPAM AI Factory demo: six Claude Code stage commands in `.claude/commands/` turn a brief into the `raid` CLI). Branch `learn/full-rerun`, all six stages APPROVED 2026-11-04, local only and never pushed.
+- Problem: the traceability chain NEED → REQ → EPIC → STORY → SPEC → test exists only as markdown. The model's self-check missed a wrong cross-reference (SPEC-EPIC-1-05 Non-goals → SPEC-EPIC-1-06). `docs/traceability.md` disagrees with its sources (REQ-018 is missing NEED-02, REQ-001 lists 2 of 7 NEEDs, NFR-009 → NEED-14 is not in the requirements). Stage 6 only appended to it: `.claude/commands/stage-6-release.md` line 12 says "updated through SPEC → tests", which is ambiguous, and its self-check ignores traceability.
+- Team summary of that finding (English): `traceability-finding-stage6.md`, sitting in the previous chat's outputs folder. Ask the user for it if needed.
+
+## What exists: `tools/trace/` (untracked, not committed)
+
+| File | Layer | Content |
+|---|---|---|
+| `extract.py` | bronze | scans `docs/**/*.md` (except `docs/codemie/`) and `tests/*.py` and writes the tables `lines(file, line, section, text)` and `mentions(file, line, section, row_key, label, token, kind, context)`. `label` is the table column header, the nearest `**Label:**`, `h1`/`h2`, `def` or `docstring`. Inserts by unnesting lists (executemany took 31 s, this takes 2 s). |
+| `model.sql` | silver | `nodes` (definitions: the `ID` column in requirements.md/architecture.md via an `authority` table, the H1 of a file named after the ID, `## EPIC-n` in epics.md, `def test_`, test files) and `edges`/`edges_k` (every other mention; the source is the row ID, then the section ID, then the file's H1 ID, then the test file, then `FILE:path`) |
+| `checks.sql` | gold | `findings(check_id, severity, subject, file, line, detail)` and the `coverage` view. Checks C01–C13 (see README). |
+| `trace.py` | runner | `--repo`, `--db` (default `out/trace.duckdb`), `--all`; writes `out/findings.csv`; exits 1 on any ERROR |
+| `README.md`, `.gitignore` (`out/`, `__pycache__/`) | | |
+
+Current result on `learn/full-rerun`: 27 ERROR, about 85 WARN, 1 INFO. Coverage: NEED→REQ 100%, REQ→STORY 97% (NFR-006 is mapped to no story, on purpose), STORY→SPEC 100%, planned test names that exist 106/164.
+
+Verified by a 9-defect isolation matrix (a copy of the repo per defect, compared with the baseline). Each defect fired its own check, and fixing the 1-05 line removed C12.
+
+Key ERRORs: C01 dangling OQ-08 (release-note, threat-review, stage-6-review) and OQ-007 (EPIC-2-01, SPEC-2-01); REQ-035/040/041 in tests (numbering from the old run); C02 `test_summary_does_not_modify_log` cited as passing evidence in threat-review C-19/F-06 and stage-6-review F-06, but it does not exist; C10 traceability mismatches; C13: the "Covers" headers of 5 test files share no REQ with their spec (1-01, 1-03, 1-04, 5-02, 5-05).
+
+Important nuance: 1-05 → 1-06 is not dangling, because the target exists. Only the C12 word-overlap heuristic catches it, as a WARN.
+
+## Agreed design
+
+- Stage self-checks stay model-only and unchanged. This doubles as an experiment: measure what the self-check misses compared with the script.
+- New step 3 in `.claude/commands/approve.md`, used for every stage through `$ARGUMENTS`: run `python tools/trace/trace.py --stage $ARGUMENTS`. If it reports errors, list them and stop, unless the owner has explicitly said to approve anyway.
+- A Claude Code PreToolUse hook blocks the model from writing APPROVED into `docs/state.md` while ERRORs remain.
+- Ways to unblock: (A) the model fixes the finding and the owner reviews the diff; (B) the owner accepts the finding in `docs/reviews/trace-accepted.md`, and only the owner, by hand; (C) the owner edits `docs/state.md` by hand (hooks don't fire on human edits) and writes the reason in the review.
+
+## Plan (one phase at a time, tests first)
+
+**Phase 0 — Prepare.** Create branch `feat/trace-gate` off `learn/full-rerun`. Add `trace = ["duckdb"]` under `[project.optional-dependencies]` in `pyproject.toml`, not as a main dependency (the product has a single-dependency rule, SPEC-EPIC-5-03). Commit `tools/trace/`. The user runs it on Windows with Python 3.14. *Done when* her report matches the sandbox report.
+
+**Phase 1 — Stage-aware checks.** Map each check to the stage it applies from (e.g. C05 from Stage 1, C07/C09/C12 from Stage 4, C02/C08/C11/C13 from Stage 5; C10 is WARN before Stage 6 is approved and ERROR at Stage 6). Add `--stage N`, defaulting to the stage read from `docs/state.md`. Add the accepted-findings file `docs/reviews/trace-accepted.md` (check, subject, file, reason, accepted_by, date); accepted findings are shown as ACCEPTED and don't block. Turn the isolation matrix into pytest tests under `tools/trace/tests/`, which stay outside the product suite because `testpaths = ["tests"]`. *Done when* the tests pass, `--stage 1` reports nothing from later stages, and `--stage 6` shows the known findings.
+
+**Phase 2 — Decide on today's 27 ERRORs.** For each, the model proposes a fix or an acceptance and the owner decides. Examples: OQ-08 into the Open Questions in `requirements.md`; correct the `test_summary_does_not_modify_log` claim; rebuild the traceability rows. *Done when* `trace.py --stage 6` exits 0.
+
+**Phase 3 — `/approve` step 3.** Prepare the new text for `approve.md`; the user copies it in. *Done when*, on a test branch, `/approve` stops on a planted defect and passes when clean.
+
+**Phase 4 — Hook.** `tools/trace/gate.py`:
+- reads the hook JSON from stdin;
+- acts only on edits to `docs/state.md` that set a stage to APPROVED, working out which stage;
+- runs the checks for that stage;
+- on ERROR, exits with **2** and a short reason on stderr;
+- **fails closed** (a missing duckdb or a crash also exits with 2, plus an install hint);
+- also inspects Bash commands that mention `state.md`;
+- **also blocks every model edit to `docs/reviews/trace-accepted.md`** ("only the owner can accept a trace finding").
+
+Add `.claude/settings.json` with a PreToolUse hook, matcher `Edit|Write|Bash`, pointing at the venv's Python (Windows path; use `$CLAUDE_PROJECT_DIR`). Write pytest tests for `gate.py` with sample payloads. *Done when*, in her real Claude Code session after a restart: blocked with a defect, allowed without one, and her own hand edits not blocked.
+
+**Phase 5 — Evidence for the team.** One recorded end-to-end run (DRAFT stage → planted defect → `/approve` stops → fix → passes). Update the team summary with the results and the "self-check missed vs script caught" measurement.
+
+**Later, not in this plan:** generate `traceability.md` from the graph; move `trace.py` into the stage self-checks; make `stage-6-release.md` line 12 unambiguous; CI.
+
+## Working rules
+
+- One phase at a time, tests first. Show the diff and **stop**; the user commits. The phrase "show me the diff and stop" is what made the factory model actually stop.
+- Use `git --no-optional-locks` for read-only git. A plain `git status` from the sandbox once left a stale `.git/index.lock` that the sandbox can't delete.
+- The sandbox cannot write into `.claude/`. Prepare those files elsewhere; the user copies them in.
+- The sandbox has Python 3.10 and needs `pip install duckdb --break-system-packages`. The user has Python 3.14 on Windows. Anything Windows-specific (paths, CRLF, the hook's python) must be checked on her machine.
+- Use `git diff --ignore-cr-at-eol`, because CRLF noise is everywhere.
+- The user is a Databricks/Cloudera data engineer who knows DuckDB and dbt. She wants plain explanations with jargon expanded, one concept at a time. Tutoring so far has been in Russian; team-facing material is in English. Ask which language at the start. She also wanted to walk through the tool step by step (extract → model → checks → isolation matrix → findings); fold that into phase 1, explaining each check when we touch it.
