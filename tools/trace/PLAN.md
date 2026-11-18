@@ -56,6 +56,15 @@ Another nuance: C02 and C08 compare test names only, so a renamed test looks mis
 
 Add `.claude/settings.json` with a PreToolUse hook, matcher `Edit|Write|Bash`, pointing at the venv's Python (Windows path; use `$CLAUDE_PROJECT_DIR`). Write pytest tests for `gate.py` with sample payloads. *Done when*, in her real Claude Code session after a restart: blocked with a defect, allowed without one, and her own hand edits not blocked.
 
+**Hook feasibility test (2026-11-18, done before Phase 4).** A throwaway probe (`tools/trace/hook_probe.py`, registered in `.claude/settings.local.json`, matcher `Edit|Write`) blocked a Write to a dummy file and let another through, in `codemie-claude` (Claude Code 2.1.281, auto mode on). So PreToolUse hooks do run in her client, and auto mode does not bypass them. What it taught us for `gate.py`:
+- Exit code **2** blocks the call and shows stderr to the model; any other non-zero code shows stderr to the user only and the call goes ahead. `trace.py` exits 1 on ERROR, so `gate.py` must translate that to 2.
+- The hook receives an **absolute Windows path with backslashes** (`C:\raid-factory\raid-factory\docs\state.md`). Normalise (`\` to `/`, compare the end of the path or resolve against the project dir) before matching `docs/state.md`.
+- A hook whose command path is wrong makes Python exit with code 2 ("can't open file"), which **blocks every Edit/Write**, including the model's attempt to repair the settings file. Fail-closed is right, but it needs a documented way out: the owner fixes the file by hand (hooks do not fire on human edits) or removes the hook entry.
+- `/hooks` in the client lists each hook with its source (`[Local]`, `[User]`) and is the quickest check that the settings were picked up. Restart the session after editing settings.
+- `settings.local.json` is not git-ignored in this repo; keep it out of commits or add it to `.gitignore`. Phase 4 uses the shared `.claude/settings.json` instead, as planned.
+- The user-level settings already contain an installer hook on `Grep|Glob|Bash`; it is unrelated, but overlaps with the `Bash` matcher planned here, so check `/hooks` after adding ours.
+- Not yet tested: a Bash matcher, and a payload for an Edit (as opposed to Write) that sets APPROVED.
+
 **Phase 5 — Evidence for the team.** One recorded end-to-end run (DRAFT stage → planted defect → `/approve` stops → fix → passes). Update the team summary with the results and the "self-check missed vs script caught" measurement.
 
 **Later, not in this plan:** generate `traceability.md` from the graph; move `trace.py` into the stage self-checks; make `stage-6-release.md` line 12 unambiguous; CI.
