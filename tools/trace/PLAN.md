@@ -39,7 +39,31 @@ Another nuance: C02 and C08 compare test names only, so a renamed test looks mis
 
 **Phase 0 — Prepare.** Create branch `feat/trace-gate` off `learn/full-rerun`. Add `trace = ["duckdb"]` under `[project.optional-dependencies]` in `pyproject.toml`, not as a main dependency (the product has a single-dependency rule, SPEC-EPIC-5-03). Commit `tools/trace/`. The user runs it on Windows with Python 3.14. *Done when* her report matches the sandbox report.
 
-**Phase 1 — Stage-aware checks.** Map each check to the stage it applies from (e.g. C05 from Stage 1, C07/C09/C12 from Stage 4, C02/C08/C11/C13 from Stage 5; C10 is WARN before Stage 6 is approved and ERROR at Stage 6). Add `--stage N`, defaulting to the stage read from `docs/state.md`. Add the accepted-findings file `docs/reviews/trace-accepted.md` (check, subject, file, reason, accepted_by, date); accepted findings are shown as ACCEPTED and don't block. Turn the isolation matrix into pytest tests under `tools/trace/tests/`, which stay outside the product suite because `testpaths = ["tests"]`. *Done when* the tests pass, `--stage 1` reports nothing from later stages, and `--stage 6` shows the known findings.
+**Phase 1 — Stage-aware checks.** Map each check to the stage it applies from (confirmed table below). Add `--stage N`, defaulting to the stage read from `docs/state.md`. Add the accepted-findings file `docs/reviews/trace-accepted.md` (check, subject, file, reason, accepted_by, date); accepted findings are shown as ACCEPTED and don't block. Turn the isolation matrix into pytest tests under `tools/trace/tests/`, which stay outside the product suite because `testpaths = ["tests"]`. *Done when* the tests pass, `--stage 1` reports nothing from later stages, and `--stage 6` shows the known findings.
+
+**Check → stage table (confirmed by the owner, 2026-11-19).** A check applies from the stage shown; before that stage it is not reported.
+
+| Check | What it catches | From stage | Level |
+|---|---|---|---|
+| C01 | reference to an ID defined nowhere | 1 | ERROR |
+| C02 | test cited as evidence (review, threat review, release note, traceability) does not exist | 5 | ERROR |
+| C03 | link to a superseded ADR from outside `docs/adr/` and `docs/reviews/` | 3 | WARN |
+| C04 | same ID defined twice (tests excluded) | 1 | ERROR |
+| C05 | NEED that no REQ/NFR lists as Source | 1 | ERROR |
+| C06 | REQ/NFR not covered by any story | 2 | ERROR (INFO if `epics.md` says "Not mapped") |
+| C07 | story without a spec | 4 | ERROR |
+| C08 | spec whose planned test names mostly do not exist in `tests/` | 5 | WARN |
+| C09 | spec and its story disagree on which REQs are covered | 4 | WARN |
+| C10 | `traceability.md` differs from the source documents (extra or missing links) | 2 | ERROR |
+| C11 | test file docstring names a different spec than expected | 5 | WARN |
+| C12 | Non-goals delegation to a spec that does not talk about the topic (heuristic) | 4 | WARN |
+| C13 | test header covers other REQs than its spec | 5 | ERROR if no overlap, else WARN |
+
+Decisions and notes from the walk-through:
+- C02 no longer reports tests that a spec only plans (done, `checks.sql`): C08 already summarises those per spec, so the same missing tests were counted twice. Effect on the baseline: ERROR 27 → 27, WARN 82 → 22, INFO 1 → 1. C02 is kept because it is the only check that catches documents citing tests that do not exist (today: `test_summary_does_not_modify_log` in `stage-6-review.md` and `threat-review.md`).
+- C10 starts at Stage 2 (it only compares the NEED and STORY columns, both complete by then), not at Stage 6 as first drafted.
+- C03 only matches the status `Superseded`; the EPAM reference text also mentions `Revoked`. Not a problem today (one superseded ADR), but a future ADR with that status would be missed.
+- C09 and C13 compare IDs only, not whether the content is right.
 
 **Phase 2 — Decide on today's 27 ERRORs.** For each, the model proposes a fix or an acceptance and the owner decides. Examples: OQ-08 into the Open Questions in `requirements.md`; correct the `test_summary_does_not_modify_log` claim; rebuild the traceability rows. *Done when* `trace.py --stage 6` exits 0.
 
