@@ -34,6 +34,22 @@ def apply_stage(con, stage):
     if later:
         con.execute("DELETE FROM findings WHERE list_contains(?, left(check_id, 3))", [later])
 
+
+def run_checks(repo, db, stage=None):
+    """Build the graph, run all checks, drop findings of later stages.
+
+    Returns an open DuckDB connection; the caller closes it.
+    `db` may be a file path or ":memory:".
+    """
+    con = duckdb.connect(str(db))
+    extract(Path(repo).resolve(), con)
+    con.execute((HERE / "model.sql").read_text(encoding="utf-8"))
+    con.execute((HERE / "checks.sql").read_text(encoding="utf-8"))
+    if stage is not None:
+        apply_stage(con, stage)
+    return con
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", type=Path, default=HERE.parent.parent)
@@ -46,13 +62,7 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     args.db.parent.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect(str(args.db))
-    extract(args.repo.resolve(), con)
-    con.execute((HERE / "model.sql").read_text(encoding="utf-8"))
-    con.execute((HERE / "checks.sql").read_text(encoding="utf-8"))
-    if args.stage is not None:
-        apply_stage(con, args.stage)
-
+    con = run_checks(args.repo, args.db, args.stage)
     con.execute(f"COPY (SELECT * FROM findings ORDER BY severity, check_id, file, line) "
                 f"TO '{(args.db.parent / 'findings.csv').as_posix()}' (HEADER)")
 

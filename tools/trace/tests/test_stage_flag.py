@@ -1,3 +1,4 @@
+import importlib.util
 import re
 import subprocess
 import sys
@@ -63,3 +64,21 @@ def test_c02_does_not_report_planned_tests_of_specs():
     c02_files = [r["file"] for r in read_findings() if r["check_id"].startswith("C02")]
     assert len(c02_files) == 3  # the three cited-but-missing evidence rows
     assert not [f for f in c02_files if f.startswith("docs/specs/")]
+
+
+def load_trace_module():
+    # "import trace" would load the standard-library module of the same name
+    spec = importlib.util.spec_from_file_location("trace_tool", TRACE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_run_checks_works_in_memory_and_filters_by_stage():
+    trace_tool = load_trace_module()
+    con = trace_tool.run_checks(REPO, ":memory:", 1)
+    ids = {r[0] for r in con.execute(
+        "SELECT DISTINCT left(check_id, 3) FROM findings").fetchall()}
+    con.close()
+    assert "C01" in ids
+    assert ids <= {"C01", "C04", "C05"}
