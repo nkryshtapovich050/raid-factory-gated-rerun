@@ -12,6 +12,7 @@ Layers (same idea as a medallion pipeline):
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -33,6 +34,25 @@ def apply_stage(con, stage):
     later = [c for c, s in FROM_STAGE.items() if s > stage]
     if later:
         con.execute("DELETE FROM findings WHERE list_contains(?, left(check_id, 3))", [later])
+
+
+# Matches table rows like "| 4 Specs | DRAFT | 2026-10-30 |": captures stage number and status
+STATE_ROW = re.compile(r"^\|\s*([1-6])\s[^|]*\|\s*([A-Z ]+?)\s*\|", re.MULTILINE)
+
+
+def default_stage(state_text):
+    """First stage that is not APPROVED yet; 6 if all are approved.
+
+    Raises ValueError when no stage rows are found, so a broken state.md
+    can never silently turn into "report everything".
+    """
+    rows = sorted((int(n), status) for n, status in STATE_ROW.findall(state_text))
+    if not rows:
+        raise ValueError("no stage rows found in docs/state.md")
+    for stage, status in rows:
+        if status != "APPROVED":
+            return stage
+    return 6
 
 
 def run_checks(repo, db, stage=None):

@@ -5,6 +5,8 @@ import sys
 import csv
 from pathlib import Path
 
+import pytest
+
 TRACE = Path(__file__).resolve().parents[1] / "trace.py"
 REPO = Path(__file__).resolve().parents[3]
 
@@ -82,3 +84,26 @@ def test_run_checks_works_in_memory_and_filters_by_stage():
     con.close()
     assert "C01" in ids
     assert ids <= {"C01", "C04", "C05"}
+
+
+def state_text(*statuses):
+    rows = "\n".join(
+        f"| {i} Stage | {s} | |" for i, s in enumerate(statuses, start=1))
+    return ("# Factory state\n| Stage | Status | Approved on |\n|---|---|---|\n"
+            + rows + "\n")
+
+
+@pytest.mark.parametrize("statuses, expected", [
+    (["APPROVED"] * 6, 6),
+    (["APPROVED"] * 3 + ["DRAFT"] + ["NOT STARTED"] * 2, 4),
+    (["NOT STARTED"] * 6, 1),
+])
+def test_default_stage_is_first_stage_not_approved(statuses, expected):
+    trace_tool = load_trace_module()
+    assert trace_tool.default_stage(state_text(*statuses)) == expected
+
+
+def test_default_stage_refuses_unreadable_state():
+    trace_tool = load_trace_module()
+    with pytest.raises(ValueError):
+        trace_tool.default_stage("# nothing useful here\n")
