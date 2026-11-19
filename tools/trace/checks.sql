@@ -38,19 +38,18 @@ WHERE e.target_kind NOT IN ('TEST', 'TESTFILE')
 GROUP BY e.target_id, e.file;
 
 -- C02 Test named in docs does not exist in tests/ ---------------------------
+-- ERROR when a review / threat review / release note / traceability cites it
+-- as evidence. A spec that merely PLANS a test is not reported here: C08 already
+-- summarises that per spec (one WARN per spec), so reporting it here would count
+-- the same missing tests twice.
 INSERT INTO findings
-SELECT 'C02-missing-test',
-       -- ERROR when a review / threat review / release note / traceability cites it
-       -- as evidence; WARN when a spec merely plans it.
-       CASE WHEN e.file LIKE 'docs/specs/%' THEN 'WARN' ELSE 'ERROR' END,
+SELECT 'C02-missing-test', 'ERROR',
        e.target_id, e.file, e.line,
-       CASE WHEN e.file LIKE 'docs/specs/%'
-            THEN e.source_id || ' plans ' || e.target_id || ', no such test in tests/'
-            ELSE 'cited as evidence, but ' || e.target_id || ' does not exist in tests/  | ' || left(e.context, 140)
-       END
+       'cited as evidence, but ' || e.target_id || ' does not exist in tests/  | ' || left(e.context, 140)
 FROM edges_k e
 WHERE e.target_kind IN ('TEST', 'TESTFILE')
-  AND e.target_id NOT IN (SELECT id FROM node_ids);
+  AND e.target_id NOT IN (SELECT id FROM node_ids)
+  AND e.file NOT LIKE 'docs/specs/%';
 
 -- C03 Link to a superseded node (ADR-006) from outside docs/adr/ -----------
 INSERT INTO findings
