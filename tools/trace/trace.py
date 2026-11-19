@@ -21,12 +21,25 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from extract import extract  # noqa: E402
 
+# From which stage each check applies (confirmed 2026-11-19, see PLAN.md)
+FROM_STAGE = {
+    "C01": 1, "C02": 5, "C03": 3, "C04": 1, "C05": 1, "C06": 2, "C07": 4,
+    "C08": 5, "C09": 4, "C10": 2, "C11": 5, "C12": 4, "C13": 5,
+}
+
+
+def apply_stage(con, stage):
+    """Drop findings of checks that only apply after `stage`."""
+    later = [c for c, s in FROM_STAGE.items() if s > stage]
+    if later:
+        con.execute("DELETE FROM findings WHERE list_contains(?, left(check_id, 3))", [later])
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", type=Path, default=HERE.parent.parent)
     ap.add_argument("--db", type=Path, default=HERE / "out" / "trace.duckdb")
     ap.add_argument("--all", action="store_true", help="show INFO findings too")
+    ap.add_argument("--stage", type=int, choices=range(1, 7), help="report only checks that apply from this stage and earlier")
     args = ap.parse_args()
 
     if hasattr(sys.stdout, "reconfigure"):  # Windows console: keep → ≤ etc. printable
@@ -37,8 +50,12 @@ def main() -> int:
     extract(args.repo.resolve(), con)
     con.execute((HERE / "model.sql").read_text(encoding="utf-8"))
     con.execute((HERE / "checks.sql").read_text(encoding="utf-8"))
+    if args.stage is not None:
+        apply_stage(con, args.stage)
+
     con.execute(f"COPY (SELECT * FROM findings ORDER BY severity, check_id, file, line) "
                 f"TO '{(args.db.parent / 'findings.csv').as_posix()}' (HEADER)")
+
 
     n = con.execute("SELECT count(*) FROM nodes").fetchone()[0]
     e = con.execute("SELECT count(*) FROM edges").fetchone()[0]

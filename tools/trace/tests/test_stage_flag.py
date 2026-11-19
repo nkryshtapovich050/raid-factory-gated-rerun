@@ -1,0 +1,52 @@
+import re
+import subprocess
+import sys
+import csv
+from pathlib import Path
+
+TRACE = Path(__file__).resolve().parents[1] / "trace.py"
+REPO = Path(__file__).resolve().parents[3]
+
+# Matches rows like "  ERROR C01-dangling   12" in the FINDINGS BY CHECK block
+ROW = re.compile(r"^\s+(ERROR|WARN|INFO)\s+(C\d\d)-", re.MULTILINE)
+
+
+def run_trace(stage):
+    return subprocess.run(
+        [sys.executable, str(TRACE), "--stage", str(stage)],
+        cwd=REPO, capture_output=True, text=True,
+        encoding="utf-8", errors="replace",
+    )
+
+
+def checks_in(result):
+    return {m.group(2) for m in ROW.finditer(result.stdout)}
+
+
+def test_stage_1_shows_only_stage_1_checks():
+    result = run_trace(1)
+    assert result.returncode == 1          # C01 produces ERRORs, so exit code is 1
+    found = checks_in(result)
+    assert "C01" in found                  # guards against passing on empty output
+    assert found <= {"C01", "C04", "C05"}  # no checks from later stages
+
+def test_stage_6_keeps_the_known_baseline():
+    result = run_trace(6)
+    assert result.returncode == 1
+    # last line looks like "27 ERROR finding(s). Full list: ..."
+    m = re.search(r"^(\d+) ERROR finding\(s\)", result.stdout, re.MULTILINE)
+    assert m is not None
+    assert int(m.group(1)) == 27
+    assert checks_in(result) == {
+        "C01", "C02", "C03", "C06", "C08", "C09",
+        "C10", "C11", "C12", "C13",
+    }
+
+
+def test_stage_1_csv_matches_console():
+    run_trace(1)
+    path = REPO / "tools" / "trace" / "out" / "findings.csv"
+    with path.open(encoding="utf-8", newline="") as f:
+        ids = {row["check_id"][:3] for row in csv.DictReader(f)}
+    assert "C01" in ids
+    assert ids <= {"C01", "C04", "C05"}
