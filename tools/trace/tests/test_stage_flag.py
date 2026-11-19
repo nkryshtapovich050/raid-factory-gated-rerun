@@ -50,3 +50,16 @@ def test_stage_1_csv_matches_console():
         ids = {row["check_id"][:3] for row in csv.DictReader(f)}
     assert "C01" in ids
     assert ids <= {"C01", "C04", "C05"}
+
+
+def read_findings():
+    path = REPO / "tools" / "trace" / "out" / "findings.csv"
+    with path.open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def test_c02_does_not_report_planned_tests_of_specs():
+    run_trace(6)
+    c02_files = [r["file"] for r in read_findings() if r["check_id"].startswith("C02")]
+    assert len(c02_files) == 3  # the three cited-but-missing evidence rows
+    assert not [f for f in c02_files if f.startswith("docs/specs/")]
