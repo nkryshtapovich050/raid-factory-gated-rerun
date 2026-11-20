@@ -107,3 +107,22 @@ def test_default_stage_refuses_unreadable_state():
     trace_tool = load_trace_module()
     with pytest.raises(ValueError):
         trace_tool.default_stage("# nothing useful here\n")
+
+
+def write_state(repo, *statuses):
+    (repo / "docs").mkdir()
+    (repo / "docs" / "state.md").write_text(state_text(*statuses), encoding="utf-8")
+
+
+def test_resolve_stage_reads_state_file_when_no_flag(tmp_path):
+    write_state(tmp_path, "APPROVED", "APPROVED", "APPROVED",
+                "DRAFT", "NOT STARTED", "NOT STARTED")
+    trace_tool = load_trace_module()
+    assert trace_tool.resolve_stage(tmp_path, None) == 4
+
+
+def test_resolve_stage_prefers_explicit_flag(tmp_path):
+    write_state(tmp_path, "APPROVED", "APPROVED", "APPROVED",
+                "DRAFT", "NOT STARTED", "NOT STARTED")
+    trace_tool = load_trace_module()
+    assert trace_tool.resolve_stage(tmp_path, 2) == 2

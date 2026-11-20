@@ -55,6 +55,14 @@ def default_stage(state_text):
     return 6
 
 
+def resolve_stage(repo, stage):
+    """An explicit --stage wins; otherwise take the stage from docs/state.md."""
+    if stage is not None:
+        return stage
+    state_file = Path(repo) / "docs" / "state.md"
+    return default_stage(state_file.read_text(encoding="utf-8"))
+
+
 def run_checks(repo, db, stage=None):
     """Build the graph, run all checks, drop findings of later stages.
 
@@ -82,14 +90,17 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     args.db.parent.mkdir(parents=True, exist_ok=True)
-    con = run_checks(args.repo, args.db, args.stage)
+    stage = resolve_stage(args.repo, args.stage)
+    con = run_checks(args.repo, args.db, stage)
     con.execute(f"COPY (SELECT * FROM findings ORDER BY severity, check_id, file, line) "
                 f"TO '{(args.db.parent / 'findings.csv').as_posix()}' (HEADER)")
 
 
     n = con.execute("SELECT count(*) FROM nodes").fetchone()[0]
     e = con.execute("SELECT count(*) FROM edges").fetchone()[0]
+    print(f"stage: {stage}" + (" (from docs/state.md)" if args.stage is None else ""))
     print(f"graph: {n} nodes, {e} edges  ->  {args.db}\n")
+
 
     print("COVERAGE")
     for hop, total, linked, pct in con.execute("SELECT * FROM coverage").fetchall():
