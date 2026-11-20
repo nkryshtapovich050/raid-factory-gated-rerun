@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 dependencies = ["jsonschema==4.25.0"]
 
 [project.optional-dependencies]
-test = ["pytest"]
+test = ["pytest", "pytest-cov"]
 trace = ["duckdb"]
 
 [project.scripts]
@@ -24,3 +24,4 @@ raid = ["schemas/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "--cov=src/raid --cov-report=term-missing --cov-fail-under=80"

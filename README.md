@@ -23,53 +23,45 @@ engineering-spec-writer, task-dag-builder, build-readiness-checker) the commands
 otherwise they follow the built-in instructions.
 
 ## Using the tool
-What is built so far: `raid review` and `raid list`. Extraction (`/raid-extract`), updating and
-closing items, flags, duplicates and the weekly summary are not built; see
-`docs/reviews/stage-5-review.md`, "Scope reduction".
 
 **Install** (Python 3.12 or later; no network calls, no API key):
 
     pip install -e .            # gives the `raid` command
-    pip install -e ".[test]"    # also installs pytest
-    pytest                      # run the tests
+    pip install -e ".[test]"    # also installs pytest + pytest-cov
+    pytest                      # run all tests with coverage gate (≥80%)
 
-Run `raid` from a project folder. It keeps three files there:
+Run `raid` from your project folder. It owns two files there (both gitignored by default):
 
 | File | What it is |
 |---|---|
-| `pending.json` | Proposals waiting for your decision. Until `/raid-extract` exists, write it by hand or copy an example from `tests/fixtures/pending/valid_three.json` |
-| `raid-log.json` | The RAID log. Written only by the tool; do not edit it by hand |
-| `raid-config.json` | Your name, asked once on your first accept and recorded in each item's history |
+| `pending.json` | Proposals from `/raid-extract`, waiting for your review |
+| `raid-log.json` | The RAID log. Never edit by hand. |
 
-The tool creates these files readable by you only (mode 0600). They are plain text and can hold
-client material: if the project folder is kept in git, add all three to its `.gitignore`.
+**Extract proposals from meeting notes** (requires a Claude Code session):
 
-Files created before that fix (commit `94dcfb1`) keep their old mode, readable by other users of the
-machine, until the tool next writes them. `raid-log.json` and `pending.json` are rewritten on the
-next accept or reject; `raid-config.json` is written once and is not rewritten. To fix old files
-now: `chmod 600 raid-log.json pending.json raid-config.json`.
+    /raid-extract path/to/notes.md   # writes pending.json
 
-**`raid review`** checks the whole of `pending.json` first. If any proposal is invalid it lists
-the problems, shows nothing and changes nothing (exit 1). Otherwise it shows each proposal with
-its source excerpt and asks `Accept, edit or reject? (a/e/r):`
+**Review proposals:**
 
-- `a` adds the item to the log and prints its ID (`R-001`, `A-001`, `I-001`, `D-001`). If the
-  proposal has no date for the notes, or one after today, it asks for the date (YYYY-MM-DD)
-  first; an empty answer cancels the accept.
-- `e` asks for a field (`type`, `title`, `description`, `owner`, `severity`, `due_date`) and a
-  new value, then shows the proposal again. An empty value clears `owner` or `due_date`. The
-  source excerpt and source date cannot be edited.
-- `r` drops the proposal. Rejections are not kept anywhere.
+    raid review                      # validate → present each → accept (a) / edit (e) / reject (r)
 
-Each decided proposal leaves `pending.json` at once, so you can stop and carry on later. With
-nothing to decide it prints `Nothing to review.`
+Accepting an Assumption prompts for a *validation method*; accepting a Dependency prompts for *waiting on*.
 
-**`raid list`** prints every item in the log: ID, type, title, owner, severity, due date and
-status. An empty owner or due date shows as `-`.
+**Manage the log:**
 
-    ID     Type   Title                                     Owner  Severity  Due date  Status
-    R-001  Risk   Client security review may delay cutover  -      High      -         Open
-    I-001  Issue  Test environment down                     Priya  High      -         Open
+    raid list                        # open items (flags: [UNOWNED] [OVERDUE] [STALE])
+    raid list --all                  # include closed items
+    raid list --owner priya          # filter by owner (case-insensitive substring)
+    raid flag                        # show only flagged items
+    raid show R-001                  # full detail including source excerpt and change history
+    raid update R-001 severity=High  # update a field (records change history)
+    raid close R-001 --reason "..."  # close an item (retained forever for audit)
+    raid add --type Risk --title "Budget risk" --severity High --owner Sean
 
-Both commands exit 0 on success and 1 when something was refused or failed, for example a
-damaged `raid-log.json`; in that case nothing is written.
+**Generate weekly summary:**
+
+    raid summary                     # writes raid-summary-YYYY-MM-DD.md
+    raid summary --stdout            # print to stdout instead
+
+All commands exit 0 on success, 1 on error. Nothing writes to `raid-log.json` without an
+explicit user action (`raid review` accept, `raid update`, `raid close`, `raid add`).
