@@ -95,6 +95,48 @@ python -m pytest tools/trace/tests -q --no-cov
 depend on the state of the real repository. `test_gate.py` feeds the hook sample tool-call JSON.
 `--no-cov` turns off the product's coverage gate, which does not apply to these tests.
 
+## Results of the gated run
+
+The whole factory was run from scratch (stages 1-6) with `trace.py --stage N` at every `/approve`.
+All six stages were approved. Final trace report: needs to requirements 14/14, requirements to stories
+24/24, stories to specs 12/12, specs to automated tests 12/12, planned tests that exist 84/84, 0 ERROR.
+The product has 89 passing tests (11 skipped) at 86.9% coverage.
+
+| Stage | Rounds | ERROR (first run to last) | What only the tracker found | What only a person found |
+|---|---|---|---|---|
+| 1 Requirements | 2 | 1 to 0 | A need left without a requirement by our own fix | A false claim about the brief, a wrong source for two requirements, a priority conflict |
+| 2 Stories | 1 | 0 | nothing | nothing recorded |
+| 3 Architecture | 1 | 0 | nothing | The requirement-to-component mapping was missing from the document; a stale section reference |
+| 4 Specs | 1 | 0 | nothing | An open question the model resolved on its own |
+| 5 Build | 2 | 4 to 0 | A test planned in a spec that was never written | A spec/code mismatch in a data format; stale skipped tests; a claim "per ADR-001" that the ADR does not make; an invented manual-test record |
+| 6 Release | 1 | 0 | nothing | The invented manual-test record carried into the threat review and release note |
+
+**What it shows.** The check is cheap and reliable for broken links, orphans and missing tests: it caught
+two real defects and raised one false alarm. It cannot judge meaning. The most serious problem of the whole
+run (a manual-test result the model wrote without running anything) passed with 0 ERROR and 100% coverage
+counters, and was found only because the owner asked who ran the test.
+
+**The approval hook** was built test-first and tried in a real session. The live test found a hole the
+unit tests could not: on Windows the shell tool is called `PowerShell`, not `Bash`, so the first version did
+not see a shell write (which also damaged the encoding of `docs/state.md`). After the fix the write was blocked.
+
+### Where the results are stored
+
+What was produced and where it is stored:
+
+| What | Where |
+|---|---|
+| The six stages of the factory | `docs/` (`requirements.md`, `epics.md`, `stories/`, `architecture.md`, `adr/`, `specs/`, `task-dag.md`, `traceability.md`, `threat-review.md`, `release-note.md`), `src/`, `tests/` |
+| The model's own review of each stage and the defects it recorded | `docs/reviews/stage-N-review.md` |
+| Which stage is approved and when | `docs/state.md` |
+| The tracker and the approval hook | `tools/trace/` (`trace.py`, `extract.py`, `model.sql`, `checks.sql`, `gate.py`) and `.claude/settings.json` |
+| Tests of the tracker and the hook | `tools/trace/tests/` |
+| Design and decisions for the tracker | `tools/trace/PLAN.md` |
+| **Results of the experiment**: rounds per stage, what the tracker found, what only a person found, gaps in the tracker, fixes for the stage commands, open items | `tools/trace/experiment-log.md` |
+| Output of the last tracker run (not in git) | `tools/trace/out/` (`trace.duckdb`, `findings.csv`) |
+
+The full story, with every round, is in `tools/trace/experiment-log.md`.
+
 ## Ad-hoc queries
 
 ```sql
