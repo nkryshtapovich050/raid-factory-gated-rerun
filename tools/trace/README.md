@@ -36,7 +36,17 @@ instead of guessing, so a broken `state.md` can never turn into "report everythi
 **Exit code:** `0` no ERROR, `1` at least one ERROR, `2` bad arguments. `--repo` and `--db` point the tool
 at another folder and another database file.
 
-Output goes to `tools/trace/out/` (git-ignored): `trace.duckdb` and `findings.csv`.
+**Output files** go to `tools/trace/out/` (git-ignored, so they are not on GitHub; each person gets them by
+running the tool):
+
+- `findings.csv`: every finding of the last run, one row each, with the columns `severity`, `check_id`,
+  `file`, `line`, `detail`, sorted by severity and check. Open it in Excel to filter. It holds all levels,
+  including INFO, and it is overwritten on every run, so it always describes the last run (the stage and
+  the repository of that call). A clean run gives a file with only the header.
+- `trace.duckdb`: the full database of the last run (tables `lines`, `mentions`, `nodes`, `edges`,
+  `findings`, `coverage`) for the ad-hoc queries below.
+
+Both are written next to the file given by `--db`; with another `--db` path the CSV moves with it.
 
 | Layer  | File         | Tables                     | What it holds |
 |--------|--------------|----------------------------|---------------|
@@ -119,6 +129,21 @@ counters, and was found only because the owner asked who ran the test.
 **The approval hook** was built test-first and tried in a real session. The live test found a hole the
 unit tests could not: on Windows the shell tool is called `PowerShell`, not `Bash`, so the first version did
 not see a shell write (which also damaged the encoding of `docs/state.md`). After the fix the write was blocked.
+
+### What was removed before the run
+
+The run is clean: before it, the outputs of the previous factory run were deleted in one commit
+(128 files, deletions only): `docs/adr/`, `docs/specs/`, `docs/stories/`, `docs/reviews/`, the top-level
+documents of the stages (`requirements.md`, `epics.md`, `architecture.md`, `task-dag.md`, `traceability.md`,
+`threat-review.md`, `release-note.md`), `src/raid/`, `tests/` and `tests/fixtures/`. A second commit reset
+all six stages in `docs/state.md` to `NOT STARTED`. The previous run is still in the git history, on the
+branch the clean-up started from.
+
+What was kept: `inputs/` (the brief and the meeting notes), `reference/` (the stage excerpts),
+`.claude/commands/` (the stage commands), `CLAUDE.md`, `README.md`, `pyproject.toml`, `docs/DEMO-SCRIPT.md`
+and `tools/trace/`. Kept files are not rebuilt by the factory, so some of them carried over into the run
+(for example the old `/raid-extract` command, which differs from the approved spec; see the experiment log).
+Untracked local files such as `raid-log.json` and `pending.json` are not part of the repository.
 
 ### Where the results are stored
 
