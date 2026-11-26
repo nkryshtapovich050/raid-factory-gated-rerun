@@ -82,18 +82,19 @@ Both are written next to the file given by `--db`; with another `--db` path the 
 
 ## The approval gate (`gate.py`)
 
-`gate.py` is a Claude Code `PreToolUse` hook, registered in `.claude/settings.json`. It blocks the
-model from writing `APPROVED` into `docs/state.md` while `trace.py --stage N` reports an ERROR for
-that stage (or cannot run), and from approving two stages in one edit. It also blocks the model from
-editing `tools/trace/` (except `out/`), `docs/reviews/trace-accepted.md` and `.claude/settings*.json`,
-and from shell commands that write `state.md`. The hook fails closed: any crash exits with code `2`,
-which blocks the call.
+### The approval gate: two lines of defence
 
-- The model sees the hook's message; exit code `2` blocks, any other non-zero code does not.
-- Your own edits in an editor are not intercepted by hooks. That is the way out: fix the file by hand.
-- Matcher must include every tool that can write: `Edit|Write|MultiEdit|Bash|PowerShell`. On Windows
-  the shell tool is `PowerShell`; a matcher with only `Bash` lets shell writes through.
-- After changing the settings, restart the session and check `/hooks`.
+Commands of Claude Code are plain text files in `.claude/commands/`: when you type `/approve 5`, the model
+follows the steps of `approve.md` with `$ARGUMENTS` replaced by `5`.
+
+| Part | Where | What it does | Notes |
+|---|---|---|---|
+| **1st line:** step 3 of `/approve` | `.claude/commands/approve.md` | Runs `python tools/trace/trace.py --stage $ARGUMENTS` before writing the status. Exit code 0: report the WARN count and continue. Exit code 1: print every ERROR line, say "Not approved: fix these first", stop without editing `docs/state.md`. Any other failure (crash, missing module): say the check could not run, stop. | A text instruction for the model, not an enforced rule. `APPROVED` is written only after exit code 0, provided the model follows the command. |
+| **2nd line:** the hook, trigger | `.claude/settings.json` | A `PreToolUse` hook with the matcher `Edit\|Write\|MultiEdit\|Bash\|PowerShell`. Claude Code passes the tool call as JSON to `gate.py` on stdin; exit code `0` lets the call through, `2` blocks it and shows the message to the model. | Only exit code 2 blocks; any other non-zero code lets the call run. The matcher must include every tool that can write: on Windows the shell tool is `PowerShell`, and a matcher with only `Bash` lets shell writes through. Restart the session after changing the settings and check `/hooks`. |
+| Hook: approving a stage | `tools/trace/gate.py` | For an edit of `docs/state.md` it builds the file as it would look after the edit (`Edit`: replace `old_string` with `new_string`; `Write`: new content), finds the stages that become APPROVED and runs `trace.py --stage N` for that stage. | ERROR or a crash of the check: blocked. Two stages approved in one edit: blocked. Does not depend on the model following `/approve`. |
+| Hook: protected files | `tools/trace/gate.py` | Always blocks model edits of `tools/trace/` (except `out/`), `docs/reviews/trace-accepted.md` and `.claude/settings*.json`. | Stops the model from weakening the checker or the hook instead of fixing the defect. |
+| Hook: shell writes | `tools/trace/gate.py` | Any shell tool (detected by a `command` field, so `Bash` and `PowerShell` are both covered) whose command mentions `state.md` together with a write marker (`>`, `Set-Content`, `Out-File`, `tee`, `sed -i`, `mv`, `cp` and similar) is blocked. | A rough filter: harmless commands that mention `state.md` and contain `>` are blocked too. Shell writes to files in `tools/trace/` are not covered. |
+| Hook: failure mode | `tools/trace/gate.py` | Invalid input or any crash exits with code `2`. | Fails closed. A wrong Python path in the settings therefore blocks every model edit. Your own edits in an editor are not intercepted by hooks: fix the file by hand. |
 
 ## Tests
 
